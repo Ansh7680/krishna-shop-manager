@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownLeft, ArrowUpRight, Banknote, Lock, Plus, Unlock, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Banknote, Lock, Plus, Receipt, ShoppingCart, Unlock, Wallet } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { formatDateDDMMYYYY, formatINR, rupeesToPaise, todayIST } from '@/lib/format';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Modal, Select, StatCard } from '@/components/ui';
 
 export const CashCounterPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isOwner, getOrCreateCashDay, addCashEntry, toggleCashDayLock, notify } = useAppStore();
   const [date, setDate] = useState(todayIST());
   const [open, setOpen] = useState(false);
   const [direction, setDirection] = useState<'in' | 'out'>('in');
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState<'manual' | 'expense'>('expense');
+  const [category, setCategory] = useState<'sale' | 'purchase' | 'manual' | 'expense'>('sale');
   const [desc, setDesc] = useState('');
 
   const day = getOrCreateCashDay(date);
@@ -48,8 +50,16 @@ export const CashCounterPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <Input type="date" className="w-44" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Button size="sm" variant="emerald" onClick={() => navigate('/sales/new?type=sale')}>
+            <Receipt className="h-4 w-4" />
+            New Sale
+          </Button>
+          <Button size="sm" variant="amber" onClick={() => navigate('/sales/new?type=purchase')}>
+            <ShoppingCart className="h-4 w-4" />
+            New Purchase
+          </Button>
           {!day.locked && (
-            <Button onClick={() => setOpen(true)}>
+            <Button size="sm" onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4" />
               {t('finance.addCashEntry')}
             </Button>
@@ -103,7 +113,17 @@ export const CashCounterPage: React.FC = () => {
           <div><Label>{t('app.amount')} (₹)</Label><Input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></div>
           <div>
             <Label>Category</Label>
-            <Select value={category} onChange={(e) => setCategory(e.target.value as any)}>
+            <Select
+              value={category}
+              onChange={(e) => {
+                const val = e.target.value as 'sale' | 'purchase' | 'manual' | 'expense';
+                setCategory(val);
+                if (val === 'sale') setDirection('in');
+                if (val === 'purchase' || val === 'expense') setDirection('out');
+              }}
+            >
+              <option value="sale">Sale (Cash In +)</option>
+              <option value="purchase">Purchase (Cash Out -)</option>
               <option value="expense">Shop Expense (tea, transport, light)</option>
               <option value="manual">Manual Counter Adjustment</option>
             </Select>

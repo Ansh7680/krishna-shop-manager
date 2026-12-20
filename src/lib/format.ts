@@ -157,10 +157,20 @@ export function calculateBillLine(line: {
   };
 }
 
-export function calculateBillTotals(items: BillLineItem[], extraDiscountPaise = 0) {
+export function calculateBillTotals(
+  items: BillLineItem[],
+  extraDiscountPaise = 0,
+  weightChargePaise = 0,
+  wagesChargePaise = 0
+) {
   const subtotal_paise = items.reduce((sum, i) => sum + i.taxable_paise, 0);
   const gst_total_paise = items.reduce((sum, i) => sum + i.gst_paise, 0);
-  const raw_total = Math.max(0, subtotal_paise + gst_total_paise - Math.max(0, extraDiscountPaise));
+  const weight_charge_paise = Math.max(0, Math.round(weightChargePaise));
+  const wages_charge_paise = Math.max(0, Math.round(wagesChargePaise));
+  const raw_total = Math.max(
+    0,
+    subtotal_paise + gst_total_paise + weight_charge_paise + wages_charge_paise - Math.max(0, extraDiscountPaise)
+  );
   // Round to nearest whole rupee
   const rounded_total = Math.round(raw_total / 100) * 100;
   const round_off_paise = rounded_total - raw_total;
@@ -168,6 +178,8 @@ export function calculateBillTotals(items: BillLineItem[], extraDiscountPaise = 
     subtotal_paise,
     discount_paise: Math.max(0, extraDiscountPaise),
     gst_total_paise,
+    weight_charge_paise,
+    wages_charge_paise,
     round_off_paise,
     total_paise: rounded_total
   };

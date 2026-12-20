@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, CheckCircle2, CreditCard, MapPin, Plus, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, CreditCard, MapPin, Pencil, Plus, XCircle } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { Booking } from '@/types';
 import { calculateBillLine, formatDateDDMMYYYY, formatINR, rupeesToPaise, todayIST } from '@/lib/format';
@@ -10,6 +11,7 @@ import { PaymentLinkModal } from '@/components/billing/PaymentLinkModal';
 
 export const BookingsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { state, createBooking, convertBookingToSale, cancelBooking, addParty } = useAppStore();
   const [open, setOpen] = useState(false);
   const [payBooking, setPayBooking] = useState<Booking | null>(null);
@@ -77,7 +79,7 @@ export const BookingsPage: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{t('billing.bookingTitle')}</h1>
           <p className="text-xs sm:text-sm text-slate-500">Stores delivery address, booking &amp; delivery dates, and converts to a sale on delivery</p>
         </div>
-        <Button onClick={() => setOpen(true)}>
+        <Button onClick={() => navigate('/sales/new?type=booking')}>
           <Plus className="h-4 w-4" />
           {t('billing.newBooking')}
         </Button>
@@ -113,23 +115,29 @@ export const BookingsPage: React.FC = () => {
                   <p className="text-emerald-700">Advance: <strong className="tabular-nums">{formatINR(b.advance_paise)}</strong></p>
                   <p className="text-red-700">Balance: <strong className="tabular-nums">{formatINR(b.balance_paise)}</strong></p>
                 </div>
-                {b.status === 'booked' && (
-                  <div className="flex flex-wrap gap-2">
-                    {b.balance_paise > 0 && (
-                      <Button size="sm" variant="amber" onClick={() => setPayBooking(b)}>
-                        <CreditCard className="h-4 w-4" />
-                        Request Pay
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/sales/new?type=booking&editId=${b.id}`)}>
+                    <Pencil className="h-4 w-4" />
+                    Edit
+                  </Button>
+                  {b.status === 'booked' && (
+                    <>
+                      {b.balance_paise > 0 && (
+                        <Button size="sm" variant="amber" onClick={() => setPayBooking(b)}>
+                          <CreditCard className="h-4 w-4" />
+                          Request Pay
+                        </Button>
+                      )}
+                      <Button size="sm" variant="emerald" onClick={() => convertBookingToSale(b.id)}>
+                        <CheckCircle2 className="h-4 w-4" />
+                        {t('billing.markDelivered')}
                       </Button>
-                    )}
-                    <Button size="sm" variant="emerald" onClick={() => convertBookingToSale(b.id)}>
-                      <CheckCircle2 className="h-4 w-4" />
-                      {t('billing.markDelivered')}
-                    </Button>
-                    <Button size="sm" variant="ghost" className="text-red-600" onClick={() => cancelBooking(b.id)}>
-                      <XCircle className="h-4 w-4" />
-                    </Button>
-                  </div>
-                )}
+                      <Button size="sm" variant="ghost" className="text-red-600" onClick={() => cancelBooking(b.id)}>
+                        <XCircle className="h-4 w-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>

@@ -222,10 +222,13 @@ export interface Sale extends BaseRecord {
   party_name: string;
   party_mobile?: string;
   party_address?: string;
+  party_gst?: string;
   items: BillLineItem[];
   subtotal_paise: number;
   discount_paise: number;
   gst_total_paise: number;
+  weight_charge_paise?: number;
+  wages_charge_paise?: number;
   round_off_paise: number;
   total_paise: number;
   payment_mode: PaymentMode;
@@ -245,10 +248,15 @@ export interface Purchase extends BaseRecord {
   date: string;
   party_id: string;
   party_name: string;
+  party_mobile?: string;
+  party_address?: string;
+  party_gst?: string;
   items: BillLineItem[];
   subtotal_paise: number;
   discount_paise: number;
   gst_total_paise: number;
+  weight_charge_paise?: number;
+  wages_charge_paise?: number;
   round_off_paise: number;
   total_paise: number;
   payment_mode: PaymentMode;
@@ -268,8 +276,16 @@ export interface BillReturn extends BaseRecord {
   original_bill_no: string;
   party_id: string;
   party_name: string;
+  party_mobile?: string;
+  party_gst?: string;
   date: string;
   items: BillLineItem[];
+  subtotal_paise?: number;
+  discount_paise?: number;
+  gst_total_paise?: number;
+  weight_charge_paise?: number;
+  wages_charge_paise?: number;
+  round_off_paise?: number;
   total_paise: number;
   reason: string;
 }
@@ -281,8 +297,15 @@ export interface Booking extends BaseRecord {
   party_id: string;
   party_name: string;
   party_mobile: string;
+  party_gst?: string;
   address: string;
   items: BillLineItem[];
+  subtotal_paise?: number;
+  discount_paise?: number;
+  gst_total_paise?: number;
+  weight_charge_paise?: number;
+  wages_charge_paise?: number;
+  round_off_paise?: number;
   total_paise: number;
   advance_paise: number;
   balance_paise: number;
@@ -292,6 +315,7 @@ export interface Booking extends BaseRecord {
   payment_mode: 'cash' | 'online' | 'split';
   cash_advance_paise: number;
   online_advance_paise: number;
+  account_id?: string;
   converted_sale_id?: string;
   notes?: string;
 }

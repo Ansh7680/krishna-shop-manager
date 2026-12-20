@@ -146,6 +146,7 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
             <p className="text-[10px] font-bold uppercase text-slate-500">{t('billing.customer')}</p>
             <p className="font-bold text-slate-900">{sale.party_name}</p>
             {sale.party_mobile && <p className="text-[11px] text-slate-700">Mob: {sale.party_mobile}</p>}
+            {sale.party_gst && <p className="text-[11px] font-semibold text-blue-900">{t('app.gst')}: {sale.party_gst}</p>}
             {sale.party_address && <p className="text-[11px] text-slate-700">{sale.party_address}</p>}
           </div>
 
@@ -249,6 +250,18 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                   <span className="text-slate-600">{t('billing.gst')}:</span>
                   <span className="tabular-nums font-semibold">{formatINR(sale.gst_total_paise)}</span>
                 </div>
+                {(sale.weight_charge_paise || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">{t('billing.weightCharge')}:</span>
+                    <span className="tabular-nums font-semibold">+{formatINR(sale.weight_charge_paise || 0)}</span>
+                  </div>
+                )}
+                {(sale.wages_charge_paise || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">{t('billing.wagesCharge')}:</span>
+                    <span className="tabular-nums font-semibold">+{formatINR(sale.wages_charge_paise || 0)}</span>
+                  </div>
+                )}
                 {sale.discount_paise > 0 && (
                   <div className="flex justify-between text-emerald-700">
                     <span>{t('billing.extraDiscount')}:</span>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Package, Plus, Search, Trash2, Upload, Warehouse, History, AlertTriangle } from 'lucide-react';
+import { Camera, Package, Pencil, Plus, Search, Trash2, Upload, Warehouse, History, AlertTriangle, X } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { formatDateTimeIST, formatINR, rupeesToPaise } from '@/lib/format';
 import { compressImageFile } from '@/lib/image';
@@ -11,12 +11,13 @@ const UNITS = ['piece', 'sheet', 'bag', 'box', 'kg', 'litre', 'metre', 'bucket',
 
 export const InventoryPage: React.FC = () => {
   const { t } = useTranslation();
-  const { state, isOwner, hasPermission, canViewItem, addItem, addStockMovement, addLocation, softDelete, notify } = useAppStore();
+  const { state, isOwner, hasPermission, canViewItem, addItem, updateItem, addStockMovement, addLocation, softDelete, notify } = useAppStore();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('all');
   const [lowOnly, setLowOnly] = useState(false);
 
   const [addItemOpen, setAddItemOpen] = useState(false);
+  const [editItemId, setEditItemId] = useState<string | null>(null);
   const [addLocOpen, setAddLocOpen] = useState(false);
   const [stockModalItem, setStockModalItem] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -79,25 +80,61 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
+  const openEditItem = (item: (typeof state.items)[number]) => {
+    setEditItemId(item.id);
+    setName(item.name);
+    setSku(item.sku);
+    setCategoryId(item.category_id);
+    setUnit(item.unit);
+    setPurchasePrice(String(item.purchase_price_paise / 100));
+    setSellingPrice(String(item.selling_price_paise / 100));
+    setOpeningStock(String(item.opening_stock));
+    setMinStock(String(item.min_stock_alert));
+    setHsnCode(item.hsn_code);
+    setGstPercent(String(item.gst_percent));
+    setShowInCat(item.show_in_catalogue);
+    setDescription(item.description || '');
+    setPhotos(item.photos || []);
+    setAddItemOpen(true);
+  };
+
   const handleCreateItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    addItem({
-      name: name.trim(),
-      sku: sku.trim() || `KT-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-      category_id: categoryId || state.categories[0]?.id || '',
-      unit,
-      purchase_price_paise: rupeesToPaise(purchasePrice),
-      selling_price_paise: rupeesToPaise(sellingPrice),
-      opening_stock: Number(openingStock) || 0,
-      min_stock_alert: Number(minStock) || 0,
-      hsn_code: hsnCode.trim(),
-      gst_percent: Number(gstPercent) || 0,
-      photos,
-      show_in_catalogue: showInCat,
-      description,
-      initial_location_id: initialLoc || activeLocations[0]?.id
-    });
+    if (editItemId) {
+      updateItem(editItemId, {
+        name: name.trim(),
+        sku: sku.trim(),
+        category_id: categoryId || state.categories[0]?.id || '',
+        unit,
+        purchase_price_paise: rupeesToPaise(purchasePrice),
+        selling_price_paise: rupeesToPaise(sellingPrice),
+        min_stock_alert: Number(minStock) || 0,
+        hsn_code: hsnCode.trim(),
+        gst_percent: Number(gstPercent) || 0,
+        photos,
+        show_in_catalogue: showInCat,
+        description
+      });
+    } else {
+      addItem({
+        name: name.trim(),
+        sku: sku.trim() || `KT-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+        category_id: categoryId || state.categories[0]?.id || '',
+        unit,
+        purchase_price_paise: rupeesToPaise(purchasePrice),
+        selling_price_paise: rupeesToPaise(sellingPrice),
+        opening_stock: Number(openingStock) || 0,
+        min_stock_alert: Number(minStock) || 0,
+        hsn_code: hsnCode.trim(),
+        gst_percent: Number(gstPercent) || 0,
+        photos,
+        show_in_catalogue: showInCat,
+        description,
+        initial_location_id: initialLoc || activeLocations[0]?.id
+      });
+    }
+    setEditItemId(null);
     setName(''); setSku(''); setPurchasePrice(''); setSellingPrice(''); setOpeningStock('0'); setPhotos([]); setDescription('');
     setAddItemOpen(false);
   };
@@ -147,7 +184,7 @@ export const InventoryPage: React.FC = () => {
             {t('inventory.movements')}
           </Button>
           {hasPermission('inventory', 'add') && (
-            <Button size="sm" onClick={() => setAddItemOpen(true)}>
+            <Button size="sm" onClick={() => { setEditItemId(null); setName(''); setSku(''); setPurchasePrice(''); setSellingPrice(''); setOpeningStock('0'); setPhotos([]); setDescription(''); setAddItemOpen(true); }}>
               <Plus className="h-4 w-4" />
               {t('inventory.addItem')}
             </Button>
@@ -231,12 +268,21 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="mt-auto border-t border-slate-200 bg-slate-50/70 px-3 py-2 flex items-center justify-between gap-2">
-                  {hasPermission('inventory', 'add') && (
-                    <Button size="sm" variant="amber" onClick={() => { setStockModalItem(item.id); setMvLocation(activeLocations[0]?.id || ''); }}>
-                      <Plus className="h-3.5 w-3.5" />
-                      {t('inventory.addStock')}
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {hasPermission('inventory', 'add') && (
+                      <Button size="sm" variant="amber" onClick={() => { setStockModalItem(item.id); setMvLocation(activeLocations[0]?.id || ''); }}>
+                        <Plus className="h-3.5 w-3.5" />
+                        {t('inventory.addStock')}
+                      </Button>
+                    )}
+                    {(hasPermission('inventory', 'add') || hasPermission('inventory', 'edit')) && (
+                      <Button size="sm" variant="outline" onClick={() => openEditItem(item)}>
+                        <Camera className="h-3.5 w-3.5" />
+                        <Pencil className="h-3 w-3" />
+                        Photo / Edit
+                      </Button>
+                    )}
+                  </div>
                   {isOwner && (
                     <Button size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => setDeleteTarget({ id: item.id, label: item.name })}>
                       <Trash2 className="h-4 w-4" />
@@ -249,8 +295,8 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Add Item Modal */}
-      <Modal open={addItemOpen} onClose={() => setAddItemOpen(false)} title={t('inventory.addItem')} maxWidth="max-w-2xl">
+      {/* Add / Edit Item & Photo Modal */}
+      <Modal open={addItemOpen} onClose={() => { setAddItemOpen(false); setEditItemId(null); }} title={editItemId ? 'Edit Item & Photos' : t('inventory.addItem')} maxWidth="max-w-2xl">
         <form onSubmit={handleCreateItem} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
@@ -311,7 +357,17 @@ export const InventoryPage: React.FC = () => {
               {photos.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {photos.map((p, i) => (
-                    <img key={i} src={p} alt="preview" className="h-14 w-14 rounded-lg object-cover border border-slate-200" />
+                    <div key={i} className="relative">
+                      <img src={p} alt="preview" className="h-16 w-16 rounded-lg object-cover border border-slate-200" />
+                      <button
+                        type="button"
+                        onClick={() => setPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow"
+                        aria-label="Remove photo"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}

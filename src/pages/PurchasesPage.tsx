@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { PaymentMode } from '@/types';
 import { calculateBillLine, calculateBillTotals, formatDateDDMMYYYY, formatINR, rupeesToPaise, todayIST } from '@/lib/format';
@@ -10,6 +11,7 @@ import { DeleteConfirmModal } from '@/components/billing/DeleteConfirmModal';
 
 export const PurchasesPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { state, isOwner, createPurchase, addParty, softDelete, notify } = useAppStore();
   const [open, setOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null);
@@ -79,7 +81,7 @@ export const PurchasesPage: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{t('nav.purchases')}</h1>
           <p className="text-xs sm:text-sm text-slate-500">Supplier bills automatically add stock &amp; update payable ledger</p>
         </div>
-        <Button onClick={() => setOpen(true)}>
+        <Button onClick={() => navigate('/sales/new?type=purchase')}>
           <Plus className="h-4 w-4" />
           Add Purchase
         </Button>
@@ -100,8 +102,12 @@ export const PurchasesPage: React.FC = () => {
                 <p className="text-sm font-bold text-slate-900 mt-1">{p.party_name}</p>
                 <p className="text-xs text-slate-500">{formatDateDDMMYYYY(p.date)} • {p.items.map((i) => `${i.item_name} x${i.quantity}`).join(', ')}</p>
               </div>
-              <div className="flex items-center gap-3">
-                <p className="text-base font-extrabold tabular-nums">{formatINR(p.total_paise)}</p>
+              <div className="flex items-center gap-2">
+                <p className="text-base font-extrabold tabular-nums mr-1">{formatINR(p.total_paise)}</p>
+                <Button size="sm" variant="outline" onClick={() => navigate(`/sales/new?type=purchase&editId=${p.id}`)}>
+                  <Pencil className="h-4 w-4" />
+                  Edit
+                </Button>
                 {isOwner && (
                   <Button size="sm" variant="ghost" className="text-red-600" onClick={() => setDeleteTarget({ id: p.id, label: p.bill_no })}>
                     <Trash2 className="h-4 w-4" />

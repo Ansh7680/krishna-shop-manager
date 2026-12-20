@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Account,
   AdvanceRecord,
-  AttendanceRecord,
   AttendanceStatus,
   AuditLogRecord,
   BackupRecord,
@@ -30,7 +29,6 @@ import {
   PermissionAction,
   Profile,
   Purchase,
-  Reminder,
   ReminderTemplate,
   Sale,
   ShopProfile,
@@ -107,7 +105,7 @@ interface AppContextValue {
   // Inventory
   addLocation: (data: { name: string; code: string; address: string }) => void;
   addCategory: (name: string) => void;
-  addItem: (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id: string }) => void;
+  addItem: (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id: string }) => Item;
   updateItem: (id: string, patch: Partial<Item>) => void;
   addStockMovement: (params: {
     item_id: string;
@@ -132,6 +130,7 @@ interface AppContextValue {
 
   // Parties
   addParty: (data: Omit<Party, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at'>) => Party;
+  updateParty: (id: string, patch: Partial<Party>) => void;
 
   // Sales / Purchases / Returns / Bookings
   createSale: (params: {
@@ -140,8 +139,11 @@ interface AppContextValue {
     party_name: string;
     party_mobile?: string;
     party_address?: string;
+    party_gst?: string;
     items: BillLineItem[];
     extra_discount_paise: number;
+    weight_charge_paise?: number;
+    wages_charge_paise?: number;
     payment_mode: PaymentMode;
     cash_amount_paise: number;
     online_amount_paise: number;
@@ -150,32 +152,52 @@ interface AppContextValue {
     notes?: string;
     prior_advance_paise?: number;
   }) => Sale;
+  updateSale: (id: string, patch: Partial<Sale>) => void;
   createPurchase: (params: {
     date: string;
     supplier_bill_no?: string;
     party_id: string;
     party_name: string;
+    party_mobile?: string;
+    party_address?: string;
+    party_gst?: string;
     items: BillLineItem[];
     extra_discount_paise: number;
+    weight_charge_paise?: number;
+    wages_charge_paise?: number;
     payment_mode: PaymentMode;
     cash_amount_paise: number;
     online_amount_paise: number;
     account_id?: string;
     notes?: string;
   }) => Purchase;
+  updatePurchase: (id: string, patch: Partial<Purchase>) => void;
   createReturn: (params: {
     return_type: 'sale_return' | 'purchase_return';
-    original_bill_id: string;
+    original_bill_id?: string;
+    original_bill_no?: string;
+    party_id?: string;
+    party_name?: string;
+    party_mobile?: string;
+    party_gst?: string;
     date: string;
     items: BillLineItem[];
+    extra_discount_paise?: number;
+    weight_charge_paise?: number;
+    wages_charge_paise?: number;
     reason: string;
   }) => BillReturn | null;
+  updateReturn: (id: string, patch: Partial<BillReturn>) => void;
   createBooking: (params: {
     party_id: string;
     party_name: string;
     party_mobile: string;
+    party_gst?: string;
     address: string;
     items: BillLineItem[];
+    extra_discount_paise?: number;
+    weight_charge_paise?: number;
+    wages_charge_paise?: number;
     advance_paise: number;
     payment_mode: 'cash' | 'online' | 'split';
     cash_advance_paise: number;
@@ -185,8 +207,15 @@ interface AppContextValue {
     account_id?: string;
     notes?: string;
   }) => Booking;
+  updateBooking: (id: string, patch: Partial<Booking>) => void;
   convertBookingToSale: (bookingId: string) => Sale | null;
   cancelBooking: (bookingId: string) => void;
+
+  // Ledger & Report Editing
+  updateLedgerEntry: (id: string, patch: Partial<LedgerEntry>) => void;
+  updateUpiTransaction: (id: string, patch: Partial<UpiTransaction>) => void;
+  updatePayslip: (id: string, patch: Partial<Payslip>) => void;
+  updateCashDay: (date: string, patch: Partial<CashCounterDay>) => void;
 
   // Ledger
   addLedgerEntry: (data: Omit<LedgerEntry, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'paid_paise' | 'balance_paise' | 'status' | 'payments'>) => LedgerEntry;
@@ -615,7 +644,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const addItem = useCallback(
-    (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id: string }) => {
+    (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id: string }): Item => {
       const now = new Date().toISOString();
       const { initial_location_id, ...rest } = data;
       const item: Item = {
@@ -647,6 +676,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         auditLog: appendAudit(prev, 'create', 'inventory', item.id, item.name)
       }));
       notify(`Item "${item.name}" added`);
+      return item;
     },
     [appendAudit, currentUser, notify]
   );
@@ -785,6 +815,18 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [currentUser, notify]
   );
 
+  const updateParty = useCallback(
+    (id: string, patch: Partial<Party>) => {
+      setState((prev) => ({
+        ...prev,
+        parties: prev.parties.map((p) => (p.id === id ? { ...p, ...patch, updated_at: new Date().toISOString() } : p)),
+        auditLog: appendAudit(prev, 'update', 'parties', id, patch.name || id)
+      }));
+      notify('Party updated');
+    },
+    [appendAudit, notify]
+  );
+
   // Cash Counter helper (mutates copy)
   const postCashEntryToState = (prev: AppState, date: string, entry: Omit<CashCounterEntry, 'id' | 'created_at' | 'created_by'>, actorId: string): CashCounterDay[] => {
     const now = new Date().toISOString();
@@ -833,8 +875,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_name: string;
       party_mobile?: string;
       party_address?: string;
+      party_gst?: string;
       items: BillLineItem[];
       extra_discount_paise: number;
+      weight_charge_paise?: number;
+      wages_charge_paise?: number;
       payment_mode: PaymentMode;
       cash_amount_paise: number;
       online_amount_paise: number;
@@ -845,7 +890,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }): Sale => {
       const now = new Date().toISOString();
       const actorId = currentUser?.id || 'system';
-      const totals = calculateBillTotals(params.items, params.extra_discount_paise);
+      const totals = calculateBillTotals(
+        params.items,
+        params.extra_discount_paise,
+        params.weight_charge_paise || 0,
+        params.wages_charge_paise || 0
+      );
       const priorAdv = params.prior_advance_paise || 0;
       const netDueAfterAdv = Math.max(0, totals.total_paise - priorAdv);
       let cash_amount_paise = 0;
@@ -869,6 +919,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_name: params.party_name,
         party_mobile: params.party_mobile,
         party_address: params.party_address,
+        party_gst: params.party_gst,
         items: params.items,
         ...totals,
         payment_mode: params.payment_mode,
@@ -990,14 +1041,78 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [appendAudit, currentUser, enqueueIfOffline, notify, state.sales.length, state.shopProfile.bill_prefix]
   );
 
+  const updateSale = useCallback(
+    (id: string, patch: Partial<Sale>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const old = prev.sales.find((s) => s.id === id);
+        if (!old) return prev;
+        const merged = { ...old, ...patch, updated_at: now };
+        const totals = calculateBillTotals(
+          merged.items,
+          merged.discount_paise,
+          merged.weight_charge_paise || 0,
+          merged.wages_charge_paise || 0
+        );
+        const cash_amount_paise =
+          merged.payment_mode === 'cash'
+            ? totals.total_paise
+            : merged.payment_mode === 'split'
+            ? Math.max(0, merged.cash_amount_paise)
+            : 0;
+        const online_amount_paise =
+          merged.payment_mode === 'online'
+            ? totals.total_paise
+            : merged.payment_mode === 'split'
+            ? Math.max(0, merged.online_amount_paise)
+            : 0;
+        const paid_paise = Math.min(totals.total_paise, cash_amount_paise + online_amount_paise);
+        const credit_amount_paise = Math.max(0, totals.total_paise - paid_paise);
+        const updated: Sale = {
+          ...merged,
+          ...totals,
+          cash_amount_paise,
+          online_amount_paise,
+          credit_amount_paise,
+          paid_paise,
+          balance_paise: credit_amount_paise
+        };
+        return {
+          ...prev,
+          sales: prev.sales.map((s) => (s.id === id ? updated : s)),
+          ledgerEntries: prev.ledgerEntries.map((l) =>
+            l.reference_type === 'sale' && l.reference_id === id
+              ? {
+                  ...l,
+                  party_name: updated.party_name,
+                  amount_paise: credit_amount_paise,
+                  balance_paise: Math.max(0, credit_amount_paise - l.paid_paise),
+                  status: Math.max(0, credit_amount_paise - l.paid_paise) === 0 ? 'paid' : l.paid_paise > 0 ? 'partial' : 'pending',
+                  updated_at: now
+                }
+              : l
+          ),
+          auditLog: appendAudit(prev, 'update', 'sales', id, updated.bill_no, { total_paise: old.total_paise }, { total_paise: updated.total_paise })
+        };
+      });
+      notify('Sale bill updated');
+    },
+    [appendAudit, notify]
+  );
+
   const createPurchase = useCallback(
     (params: {
       date: string;
       supplier_bill_no?: string;
       party_id: string;
       party_name: string;
+      party_mobile?: string;
+      party_address?: string;
+      party_gst?: string;
       items: BillLineItem[];
       extra_discount_paise: number;
+      weight_charge_paise?: number;
+      wages_charge_paise?: number;
       payment_mode: PaymentMode;
       cash_amount_paise: number;
       online_amount_paise: number;
@@ -1006,7 +1121,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }): Purchase => {
       const now = new Date().toISOString();
       const actorId = currentUser?.id || 'system';
-      const totals = calculateBillTotals(params.items, params.extra_discount_paise);
+      const totals = calculateBillTotals(
+        params.items,
+        params.extra_discount_paise,
+        params.weight_charge_paise || 0,
+        params.wages_charge_paise || 0
+      );
       let cash_amount_paise = 0;
       let online_amount_paise = 0;
       if (params.payment_mode === 'cash') cash_amount_paise = totals.total_paise;
@@ -1025,6 +1145,9 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         date: params.date,
         party_id: params.party_id,
         party_name: params.party_name,
+        party_mobile: params.party_mobile,
+        party_address: params.party_address,
+        party_gst: params.party_gst,
         items: params.items,
         ...totals,
         payment_mode: params.payment_mode,
@@ -1143,30 +1266,114 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [appendAudit, currentUser, notify, state.purchases.length]
   );
 
+  const updatePurchase = useCallback(
+    (id: string, patch: Partial<Purchase>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const old = prev.purchases.find((p) => p.id === id);
+        if (!old) return prev;
+        const merged = { ...old, ...patch, updated_at: now };
+        const totals = calculateBillTotals(
+          merged.items,
+          merged.discount_paise,
+          merged.weight_charge_paise || 0,
+          merged.wages_charge_paise || 0
+        );
+        const cash_amount_paise =
+          merged.payment_mode === 'cash'
+            ? totals.total_paise
+            : merged.payment_mode === 'split'
+            ? Math.max(0, merged.cash_amount_paise)
+            : 0;
+        const online_amount_paise =
+          merged.payment_mode === 'online'
+            ? totals.total_paise
+            : merged.payment_mode === 'split'
+            ? Math.max(0, merged.online_amount_paise)
+            : 0;
+        const paid_paise = Math.min(totals.total_paise, cash_amount_paise + online_amount_paise);
+        const credit_amount_paise = Math.max(0, totals.total_paise - paid_paise);
+        const updated: Purchase = {
+          ...merged,
+          ...totals,
+          cash_amount_paise,
+          online_amount_paise,
+          credit_amount_paise,
+          paid_paise,
+          balance_paise: credit_amount_paise
+        };
+        return {
+          ...prev,
+          purchases: prev.purchases.map((p) => (p.id === id ? updated : p)),
+          ledgerEntries: prev.ledgerEntries.map((l) =>
+            l.reference_type === 'purchase' && l.reference_id === id
+              ? {
+                  ...l,
+                  party_name: updated.party_name,
+                  amount_paise: credit_amount_paise,
+                  balance_paise: Math.max(0, credit_amount_paise - l.paid_paise),
+                  status: Math.max(0, credit_amount_paise - l.paid_paise) === 0 ? 'paid' : l.paid_paise > 0 ? 'partial' : 'pending',
+                  updated_at: now
+                }
+              : l
+          ),
+          auditLog: appendAudit(prev, 'update', 'purchases', id, updated.bill_no, { total_paise: old.total_paise }, { total_paise: updated.total_paise })
+        };
+      });
+      notify('Purchase bill updated');
+    },
+    [appendAudit, notify]
+  );
+
   const createReturn = useCallback(
-    (params: { return_type: 'sale_return' | 'purchase_return'; original_bill_id: string; date: string; items: BillLineItem[]; reason: string }): BillReturn | null => {
+    (params: {
+      return_type: 'sale_return' | 'purchase_return';
+      original_bill_id?: string;
+      original_bill_no?: string;
+      party_id?: string;
+      party_name?: string;
+      party_mobile?: string;
+      party_gst?: string;
+      date: string;
+      items: BillLineItem[];
+      extra_discount_paise?: number;
+      weight_charge_paise?: number;
+      wages_charge_paise?: number;
+      reason: string;
+    }): BillReturn | null => {
       const now = new Date().toISOString();
       const actorId = currentUser?.id || 'system';
-      const orig =
-        params.return_type === 'sale_return'
+      const orig = params.original_bill_id
+        ? params.return_type === 'sale_return'
           ? state.sales.find((s) => s.id === params.original_bill_id)
-          : state.purchases.find((p) => p.id === params.original_bill_id);
-      if (!orig) return null;
+          : state.purchases.find((p) => p.id === params.original_bill_id)
+        : undefined;
 
-      const total_paise = calculateBillTotals(params.items, 0).total_paise;
+      const resolvedPartyId = params.party_id || orig?.party_id || '';
+      const resolvedPartyName = params.party_name || orig?.party_name || '';
+      if (!resolvedPartyName) return null;
+
+      const totals = calculateBillTotals(
+        params.items,
+        params.extra_discount_paise || 0,
+        params.weight_charge_paise || 0,
+        params.wages_charge_paise || 0
+      );
       const prefix = params.return_type === 'sale_return' ? 'CN' : 'DN';
       const note_no = formatBillNumber(prefix, params.date, state.returns.length + 1);
       const ret: BillReturn = {
         id: generateId('ret'),
         return_type: params.return_type,
         note_no,
-        original_bill_id: orig.id,
-        original_bill_no: orig.bill_no,
-        party_id: orig.party_id,
-        party_name: orig.party_name,
+        original_bill_id: orig?.id || '',
+        original_bill_no: params.original_bill_no || orig?.bill_no || 'DIRECT',
+        party_id: resolvedPartyId,
+        party_name: resolvedPartyName,
+        party_mobile: params.party_mobile || orig?.party_mobile,
+        party_gst: params.party_gst || orig?.party_gst,
         date: params.date,
         items: params.items,
-        total_paise,
+        ...totals,
         reason: params.reason,
         created_at: now,
         created_by: actorId,
@@ -1200,19 +1407,19 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const ledgerEntries: LedgerEntry[] = [
           {
             id: generateId('led'),
-            party_id: orig.party_id,
-            party_name: orig.party_name,
-            mobile_1: prev.parties.find((p) => p.id === orig.party_id)?.mobile_1 || '',
+            party_id: resolvedPartyId,
+            party_name: resolvedPartyName,
+            mobile_1: params.party_mobile || prev.parties.find((p) => p.id === resolvedPartyId)?.mobile_1 || '',
             date: params.date,
             entry_type: params.return_type === 'sale_return' ? 'debit' : 'credit',
-            amount_paise: total_paise,
+            amount_paise: totals.total_paise,
             paid_paise: 0,
-            balance_paise: total_paise,
+            balance_paise: totals.total_paise,
             status: 'pending',
             reference_type: params.return_type,
             reference_id: ret.id,
             reference_no: note_no,
-            notes: `${prefix === 'CN' ? 'Credit Note' : 'Debit Note'} against ${orig.bill_no}: ${params.reason}`,
+            notes: `${prefix === 'CN' ? 'Credit Note' : 'Debit Note'} against ${ret.original_bill_no}: ${params.reason}`,
             payments: [],
             created_at: now,
             created_by: actorId,
@@ -1237,13 +1444,42 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [appendAudit, currentUser, notify, state.purchases, state.returns.length, state.sales]
   );
 
+  const updateReturn = useCallback(
+    (id: string, patch: Partial<BillReturn>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const old = prev.returns.find((r) => r.id === id);
+        if (!old) return prev;
+        const merged = { ...old, ...patch, updated_at: now };
+        const totals = calculateBillTotals(
+          merged.items,
+          merged.discount_paise || 0,
+          merged.weight_charge_paise || 0,
+          merged.wages_charge_paise || 0
+        );
+        const updated: BillReturn = { ...merged, ...totals };
+        return {
+          ...prev,
+          returns: prev.returns.map((r) => (r.id === id ? updated : r)),
+          auditLog: appendAudit(prev, 'update', 'returns', id, updated.note_no, { total_paise: old.total_paise }, { total_paise: updated.total_paise })
+        };
+      });
+      notify('Return bill updated');
+    },
+    [appendAudit, notify]
+  );
+
   const createBooking = useCallback(
     (params: {
       party_id: string;
       party_name: string;
       party_mobile: string;
+      party_gst?: string;
       address: string;
       items: BillLineItem[];
+      extra_discount_paise?: number;
+      weight_charge_paise?: number;
+      wages_charge_paise?: number;
       advance_paise: number;
       payment_mode: 'cash' | 'online' | 'split';
       cash_advance_paise: number;
@@ -1255,25 +1491,35 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }): Booking => {
       const now = new Date().toISOString();
       const actorId = currentUser?.id || 'system';
-      const totals = calculateBillTotals(params.items, 0);
+      const totals = calculateBillTotals(
+        params.items,
+        params.extra_discount_paise || 0,
+        params.weight_charge_paise || 0,
+        params.wages_charge_paise || 0
+      );
       const booking_no = formatBillNumber('BK', params.booking_date, state.bookings.length + 1);
+      const cashAdv = params.payment_mode === 'cash' ? params.advance_paise : params.payment_mode === 'split' ? params.cash_advance_paise : 0;
+      const onlineAdv = params.payment_mode === 'online' ? params.advance_paise : params.payment_mode === 'split' ? params.online_advance_paise : 0;
+      const totalAdv = params.payment_mode === 'split' ? cashAdv + onlineAdv : params.advance_paise;
       const booking: Booking = {
         id: generateId('book'),
         booking_no,
         party_id: params.party_id,
         party_name: params.party_name,
         party_mobile: params.party_mobile,
+        party_gst: params.party_gst,
         address: params.address,
         items: params.items,
-        total_paise: totals.total_paise,
-        advance_paise: params.advance_paise,
-        balance_paise: Math.max(0, totals.total_paise - params.advance_paise),
+        ...totals,
+        advance_paise: totalAdv,
+        balance_paise: Math.max(0, totals.total_paise - totalAdv),
         booking_date: params.booking_date,
         expected_delivery_date: params.expected_delivery_date,
         status: 'booked',
         payment_mode: params.payment_mode,
-        cash_advance_paise: params.cash_advance_paise,
-        online_advance_paise: params.online_advance_paise,
+        cash_advance_paise: cashAdv,
+        online_advance_paise: onlineAdv,
+        account_id: params.account_id,
         notes: params.notes,
         created_at: now,
         created_by: actorId,
@@ -1283,16 +1529,16 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       setState((prev) => {
         let cashCounterDays = prev.cashCounterDays;
-        if (params.cash_advance_paise > 0) {
+        if (cashAdv > 0) {
           cashCounterDays = postCashEntryToState(
             { ...prev, cashCounterDays },
             params.booking_date,
-            { direction: 'in', amount_paise: params.cash_advance_paise, category: 'booking', description: `Booking advance ${booking_no}`, reference_no: booking_no },
+            { direction: 'in', amount_paise: cashAdv, category: 'booking', description: `Booking advance ${booking_no} (${params.party_name})`, reference_no: booking_no },
             actorId
           );
         }
         let upiTransactions = prev.upiTransactions;
-        if (params.online_advance_paise > 0) {
+        if (onlineAdv > 0) {
           const defaultAcc = prev.accounts.find((a) => a.id === params.account_id) || prev.accounts.find((a) => a.account_type === 'upi' && a.is_default) || prev.accounts[0];
           upiTransactions = [
             {
@@ -1300,7 +1546,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               account_id: defaultAcc?.id || 'acc-upi-1',
               date: params.booking_date,
               direction: 'in',
-              amount_paise: params.online_advance_paise,
+              amount_paise: onlineAdv,
               person_name: params.party_name,
               description: `Booking advance ${booking_no}`,
               source: 'booking',
@@ -1325,6 +1571,41 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return booking;
     },
     [appendAudit, currentUser, notify, state.bookings.length]
+  );
+
+  const updateBooking = useCallback(
+    (id: string, patch: Partial<Booking>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const old = prev.bookings.find((b) => b.id === id);
+        if (!old) return prev;
+        const merged = { ...old, ...patch, updated_at: now };
+        const totals = calculateBillTotals(
+          merged.items,
+          merged.discount_paise || 0,
+          merged.weight_charge_paise || 0,
+          merged.wages_charge_paise || 0
+        );
+        const cashAdv = merged.payment_mode === 'split' ? merged.cash_advance_paise : merged.payment_mode === 'cash' ? merged.advance_paise : 0;
+        const onlineAdv = merged.payment_mode === 'split' ? merged.online_advance_paise : merged.payment_mode === 'online' ? merged.advance_paise : 0;
+        const totalAdv = merged.payment_mode === 'split' ? cashAdv + onlineAdv : merged.advance_paise;
+        const updated: Booking = {
+          ...merged,
+          ...totals,
+          cash_advance_paise: cashAdv,
+          online_advance_paise: onlineAdv,
+          advance_paise: totalAdv,
+          balance_paise: Math.max(0, totals.total_paise - totalAdv)
+        };
+        return {
+          ...prev,
+          bookings: prev.bookings.map((b) => (b.id === id ? updated : b)),
+          auditLog: appendAudit(prev, 'update', 'bookings', id, updated.booking_no, { total_paise: old.total_paise }, { total_paise: updated.total_paise })
+        };
+      });
+      notify('Booking updated');
+    },
+    [appendAudit, notify]
   );
 
   const convertBookingToSale = useCallback(
@@ -2228,6 +2509,80 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     notify('Demo data reset to defaults');
   }, [notify]);
 
+  const updateLedgerEntry = useCallback(
+    (id: string, patch: Partial<LedgerEntry>) => {
+      if (!isOwner) { notify('Only Owner can edit report entries.', 'error'); return; }
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        ledgerEntries: prev.ledgerEntries.map((l) => {
+          if (l.id !== id) return l;
+          const nextAmt = patch.amount_paise !== undefined ? Math.max(0, patch.amount_paise) : l.amount_paise;
+          const nextPaid = patch.paid_paise !== undefined ? Math.max(0, patch.paid_paise) : l.paid_paise;
+          const bal = Math.max(0, nextAmt - nextPaid);
+          const status = bal === 0 ? 'paid' : nextPaid > 0 ? 'partial' : 'pending';
+          return { ...l, ...patch, amount_paise: nextAmt, paid_paise: nextPaid, balance_paise: bal, status, updated_at: now };
+        }),
+        auditLog: appendAudit(prev, 'update', 'ledger', id, patch.party_name || 'Edited from Reports')
+      }));
+      notify('Ledger entry updated');
+    },
+    [appendAudit, isOwner, notify]
+  );
+
+  const updateUpiTransaction = useCallback(
+    (id: string, patch: Partial<UpiTransaction>) => {
+      if (!isOwner) { notify('Only Owner can edit report entries.', 'error'); return; }
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        upiTransactions: prev.upiTransactions.map((tx) => (tx.id === id ? { ...tx, ...patch, updated_at: now } : tx)),
+        auditLog: appendAudit(prev, 'update', 'upi', id, patch.person_name || 'Edited from Reports')
+      }));
+      notify('UPI transaction updated');
+    },
+    [appendAudit, isOwner, notify]
+  );
+
+  const updatePayslip = useCallback(
+    (id: string, patch: Partial<Payslip>) => {
+      if (!isOwner) { notify('Only Owner can edit report entries.', 'error'); return; }
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        payslips: prev.payslips.map((ps) => {
+          if (ps.id !== id) return ps;
+          const gross = patch.gross_paise !== undefined ? patch.gross_paise : ps.gross_paise;
+          const adv = patch.advance_deducted_paise !== undefined ? patch.advance_deducted_paise : ps.advance_deducted_paise;
+          return { ...ps, ...patch, gross_paise: gross, advance_deducted_paise: adv, net_pay_paise: Math.max(0, gross - adv), updated_at: now };
+        }),
+        auditLog: appendAudit(prev, 'update', 'payslips', id, 'Edited from Reports')
+      }));
+      notify('Payslip updated');
+    },
+    [appendAudit, isOwner, notify]
+  );
+
+  const updateCashDay = useCallback(
+    (date: string, patch: Partial<CashCounterDay>) => {
+      if (!isOwner) { notify('Only Owner can edit report entries.', 'error'); return; }
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        cashCounterDays: prev.cashCounterDays.map((d) => {
+          if (d.date !== date) return d;
+          const opening = patch.opening_balance_paise ?? d.opening_balance_paise;
+          const cin = patch.cash_in_paise ?? d.cash_in_paise;
+          const cout = patch.cash_out_paise ?? d.cash_out_paise;
+          return { ...d, ...patch, opening_balance_paise: opening, cash_in_paise: cin, cash_out_paise: cout, closing_balance_paise: opening + cin - cout, updated_at: now };
+        }),
+        auditLog: appendAudit(prev, 'update', 'cash_counter', date, 'Edited from Reports')
+      }));
+      notify('Cash counter day updated');
+    },
+    [appendAudit, isOwner, notify]
+  );
+
   const value: AppContextValue = {
     state,
     currentUser,
@@ -2260,12 +2615,21 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     generateCatalogueLink,
     toggleCatalogueLink,
     addParty,
+    updateParty,
     createSale,
+    updateSale,
     createPurchase,
+    updatePurchase,
     createReturn,
+    updateReturn,
     createBooking,
+    updateBooking,
     convertBookingToSale,
     cancelBooking,
+    updateLedgerEntry,
+    updateUpiTransaction,
+    updatePayslip,
+    updateCashDay,
     addLedgerEntry,
     recordLedgerPayment,
     addEmployee,

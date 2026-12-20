@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Plus, RotateCcw } from 'lucide-react';
+import { Pencil, Plus, RotateCcw } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { formatDateDDMMYYYY, formatINR, todayIST } from '@/lib/format';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Input, Label, Modal, Select } from '@/components/ui';
 
 export const ReturnsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { state, createReturn, notify } = useAppStore();
   const [open, setOpen] = useState(false);
   const [retType, setRetType] = useState<'sale_return' | 'purchase_return'>('sale_return');
@@ -62,10 +64,16 @@ export const ReturnsPage: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{t('billing.returnTitle')}</h1>
           <p className="text-xs sm:text-sm text-slate-500">Generates Credit Notes (CN) / Debit Notes (DN) and reverses stock &amp; ledger</p>
         </div>
-        <Button onClick={() => setOpen(true)}>
-          <Plus className="h-4 w-4" />
-          {t('billing.createReturn')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => navigate('/sales/new?type=sale_return')}>
+            <Plus className="h-4 w-4" />
+            Sale Return
+          </Button>
+          <Button size="sm" onClick={() => navigate('/sales/new?type=purchase_return')}>
+            <Plus className="h-4 w-4" />
+            Purchase Return
+          </Button>
+        </div>
       </div>
 
       {state.returns.filter((r) => !r.deleted_at).length === 0 ? (
@@ -85,7 +93,13 @@ export const ReturnsPage: React.FC = () => {
                   <p className="text-sm font-bold text-slate-900 mt-1">{r.party_name} (Against {r.original_bill_no})</p>
                   <p className="text-xs text-slate-500">{formatDateDDMMYYYY(r.date)} • {r.reason}</p>
                 </div>
-                <p className="text-base font-extrabold tabular-nums">{formatINR(r.total_paise)}</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-base font-extrabold tabular-nums mr-1">{formatINR(r.total_paise)}</p>
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/sales/new?type=${r.return_type}&editId=${r.id}`)}>
+                    <Pencil className="h-4 w-4" />
+                    Edit
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}

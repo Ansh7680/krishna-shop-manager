@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CreditCard, Eye, PlusCircle, Receipt, Search, Trash2 } from 'lucide-react';
+import { CreditCard, Eye, Pencil, PlusCircle, Receipt, Search, Trash2 } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { Sale } from '@/types';
 import { formatDateDDMMYYYY, formatINR } from '@/lib/format';
@@ -72,6 +72,10 @@ export const SalesPage: React.FC = () => {
                   <Button size="sm" variant="outline" onClick={() => setViewSale(s)}>
                     <Eye className="h-4 w-4" />
                     Bill / PDF
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/sales/new?type=sale&editId=${s.id}`)}>
+                    <Pencil className="h-4 w-4" />
+                    Edit
                   </Button>
                   {s.balance_paise > 0 && (
                     <Button size="sm" variant="amber" onClick={() => setPaySale(s)}>
