@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#g)"/>
+  <polygon points="64,14 114,64 64,114 14,64" fill="none" stroke="#f59e0b" stroke-width="6"/>
+  <text x="64" y="75" text-anchor="middle" font-family="Noto Sans, sans-serif" font-weight="800" font-size="38" fill="#ffffff">KT</text>
+</svg>
