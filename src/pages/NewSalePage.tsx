@@ -5,6 +5,7 @@ import {
   CalendarClock,
   PackagePlus,
   Plus,
+  QrCode,
   Receipt,
   RotateCcw,
   ShoppingCart,
@@ -12,6 +13,7 @@ import {
   Upload,
   UserPlus
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { PaymentMode, Sale } from '@/types';
 import {
@@ -78,6 +80,7 @@ export const NewSalePage: React.FC = () => {
     addParty,
     updateParty,
     addItem,
+    addQrCode,
     notify
   } = useAppStore();
 
@@ -101,6 +104,13 @@ export const NewSalePage: React.FC = () => {
 
   const [partyId, setPartyId] = useState(allParties[0]?.id || '');
   const [partyGst, setPartyGst] = useState(allParties[0]?.gst_number || '');
+  const [shopGstUsed, setShopGstUsed] = useState(state.shopProfile.gst_number || '');
+  const savedQrs = state.shopProfile.qr_codes || [];
+  const [selectedQrId, setSelectedQrId] = useState(savedQrs.find((q) => q.is_default)?.id || savedQrs[0]?.id || '');
+  const [addQrOpen, setAddQrOpen] = useState(false);
+  const [newQrLabel, setNewQrLabel] = useState('');
+  const [newQrUpi, setNewQrUpi] = useState('');
+  const [newQrImg, setNewQrImg] = useState('');
   const [extraDiscount, setExtraDiscount] = useState('0');
   const [weightCharge, setWeightCharge] = useState('0');
   const [wagesCharge, setWagesCharge] = useState('0');
@@ -479,6 +489,7 @@ export const NewSalePage: React.FC = () => {
     const extraDiscPaise = rupeesToPaise(extraDiscount);
     const weightPaise = rupeesToPaise(weightCharge);
     const wagesPaise = rupeesToPaise(wagesCharge);
+    const activeQr = (state.shopProfile.qr_codes || []).find((q) => q.id === selectedQrId);
 
     if (billKind === 'sale') {
       if (paymentMode === 'split' && cashPaise + onlinePaise > totals.total_paise) {
@@ -493,6 +504,11 @@ export const NewSalePage: React.FC = () => {
           party_mobile: party.mobile_1,
           party_address: party.address,
           party_gst: partyGst.trim() || undefined,
+          shop_gst_used: shopGstUsed || undefined,
+          qr_code_id: activeQr?.id,
+          qr_label: activeQr?.label,
+          qr_upi_id: activeQr?.upi_id,
+          qr_image_url: activeQr?.image_url,
           items: computedLines,
           discount_paise: extraDiscPaise,
           weight_charge_paise: weightPaise,
@@ -513,6 +529,11 @@ export const NewSalePage: React.FC = () => {
         party_mobile: party.mobile_1,
         party_address: party.address,
         party_gst: partyGst.trim() || undefined,
+        shop_gst_used: shopGstUsed || undefined,
+        qr_code_id: activeQr?.id,
+        qr_label: activeQr?.label,
+        qr_upi_id: activeQr?.upi_id,
+        qr_image_url: activeQr?.image_url,
         items: computedLines,
         extra_discount_paise: extraDiscPaise,
         weight_charge_paise: weightPaise,
@@ -998,6 +1019,55 @@ export const NewSalePage: React.FC = () => {
                 <Label>{t('app.notes')}</Label>
                 <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery note, vehicle no, remarks..." />
               </div>
+
+              {/* Shop GST selector when 2nd GST exists */}
+              {state.shopProfile.gst_number_secondary && (
+                <div>
+                  <Label>Shop GST Number on Bill</Label>
+                  <Select value={shopGstUsed} onChange={(e) => setShopGstUsed(e.target.value)}>
+                    <option value={state.shopProfile.gst_number}>GST 1: {state.shopProfile.gst_number}</option>
+                    <option value={state.shopProfile.gst_number_secondary}>GST 2: {state.shopProfile.gst_number_secondary}</option>
+                  </Select>
+                </div>
+              )}
+
+              {/* Select / Add QR Code for Scanning */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="mb-0 flex items-center gap-1.5 text-blue-950">
+                    <QrCode className="h-4 w-4" /> Select / Add Payment QR Code
+                  </Label>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAddQrOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" /> Add QR
+                  </Button>
+                </div>
+                <Select value={selectedQrId} onChange={(e) => setSelectedQrId(e.target.value)}>
+                  <option value="">No QR Code on Bill</option>
+                  {savedQrs.map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.label} {q.upi_id ? `(${q.upi_id})` : '(Image QR)'}
+                    </option>
+                  ))}
+                </Select>
+                {(() => {
+                  const activeQr = savedQrs.find((q) => q.id === selectedQrId);
+                  if (!activeQr) return null;
+                  return (
+                    <div className="flex items-center gap-3 bg-white border border-blue-200 rounded-lg p-2.5">
+                      {activeQr.image_url ? (
+                        <img src={activeQr.image_url} alt={activeQr.label} className="h-16 w-16 object-contain border border-slate-100 rounded" />
+                      ) : activeQr.upi_id ? (
+                        <QRCodeSVG value={`upi://pay?pa=${activeQr.upi_id}&pn=${encodeURIComponent(state.shopProfile.shop_name_primary)}&am=${(Math.max(0, balancePaise > 0 ? balancePaise : totals.total_paise) / 100).toFixed(2)}&cu=INR`} size={64} />
+                      ) : null}
+                      <div className="text-xs">
+                        <p className="font-bold text-slate-900">{activeQr.label}</p>
+                        {activeQr.upi_id && <p className="text-slate-600">{activeQr.upi_id}</p>}
+                        <p className="font-bold text-blue-900">Scan to pay {formatINR(balancePaise > 0 ? balancePaise : totals.total_paise)}</p>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
             </CardContent>
           </Card>
 
@@ -1059,6 +1129,47 @@ export const NewSalePage: React.FC = () => {
             <Button type="submit">{t('app.save')}</Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Quick Add QR Code Modal */}
+      <Modal open={addQrOpen} onClose={() => setAddQrOpen(false)} title="Add Payment QR Code">
+        <div className="space-y-3">
+          <div><Label>QR Label *</Label><Input value={newQrLabel} onChange={(e) => setNewQrLabel(e.target.value)} placeholder="e.g. PhonePe Shop QR" /></div>
+          <div><Label>UPI ID (optional if uploading QR image)</Label><Input value={newQrUpi} onChange={(e) => setNewQrUpi(e.target.value)} placeholder="krishnatraders@ybl" /></div>
+          <div>
+            <Label>Upload QR Code Image (optional)</Label>
+            <label className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 text-xs font-semibold hover:bg-slate-100">
+              <Upload className="h-4 w-4" /> {newQrImg ? 'QR Image Ready ✓' : 'Choose QR Image'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try { setNewQrImg(await compressImageFile(f, 600, 0.85)); } catch { notify('Invalid QR image', 'error'); }
+                }}
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setAddQrOpen(false)}>{t('app.cancel')}</Button>
+            <Button
+              onClick={() => {
+                if (!newQrLabel.trim() || (!newQrUpi.trim() && !newQrImg)) {
+                  notify('Enter a label and UPI ID or QR image.', 'error');
+                  return;
+                }
+                const created = addQrCode({ label: newQrLabel.trim(), upi_id: newQrUpi.trim() || undefined, image_url: newQrImg || undefined });
+                setSelectedQrId(created.id);
+                setNewQrLabel(''); setNewQrUpi(''); setNewQrImg('');
+                setAddQrOpen(false);
+              }}
+            >
+              Save &amp; Select QR
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       {/* Quick Add Item Modal (with Photo Upload) */}

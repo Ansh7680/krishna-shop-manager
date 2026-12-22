@@ -78,6 +78,8 @@ export interface Profile {
   full_name: string;
   phone: string;
   role: UserRole;
+  password?: string; // demo/local password set by Owner
+  pending_approval?: boolean; // true when user signed up and awaits Owner access
   language: LanguageCode;
   active: boolean;
   can_view_owner_contact: boolean;
@@ -89,15 +91,25 @@ export interface Profile {
   last_login_at?: string;
 }
 
+export interface ShopQrCode {
+  id: string;
+  label: string;
+  upi_id?: string;
+  image_url?: string; // uploaded QR image (compressed data URL)
+  is_default?: boolean;
+}
+
 export interface ShopProfile {
   id: string;
   shop_name_primary: string;
   shop_name_secondary: string;
   gst_number: string;
+  gst_number_secondary?: string;
   address: string;
   phone: string;
   email: string;
   upi_id: string;
+  qr_codes?: ShopQrCode[];
   owner_name: string;
   owner_mobile: string;
   bill_terms: string;
@@ -223,6 +235,11 @@ export interface Sale extends BaseRecord {
   party_mobile?: string;
   party_address?: string;
   party_gst?: string;
+  shop_gst_used?: string;
+  qr_code_id?: string;
+  qr_label?: string;
+  qr_upi_id?: string;
+  qr_image_url?: string;
   items: BillLineItem[];
   subtotal_paise: number;
   discount_paise: number;
@@ -251,6 +268,11 @@ export interface Purchase extends BaseRecord {
   party_mobile?: string;
   party_address?: string;
   party_gst?: string;
+  shop_gst_used?: string;
+  qr_code_id?: string;
+  qr_label?: string;
+  qr_upi_id?: string;
+  qr_image_url?: string;
   items: BillLineItem[];
   subtotal_paise: number;
   discount_paise: number;
@@ -298,6 +320,11 @@ export interface Booking extends BaseRecord {
   party_name: string;
   party_mobile: string;
   party_gst?: string;
+  shop_gst_used?: string;
+  qr_code_id?: string;
+  qr_label?: string;
+  qr_upi_id?: string;
+  qr_image_url?: string;
   address: string;
   items: BillLineItem[];
   subtotal_paise?: number;
@@ -583,6 +610,32 @@ export interface BackupRecord {
   record_count: number;
   trigger: 'manual' | 'scheduled';
   status: 'success' | 'failed';
+}
+
+export interface TransportItemLine {
+  id: string;
+  item_id?: string;
+  item_name: string;
+  quantity: number;
+  unit: string;
+}
+
+export interface TransportEntry extends BaseRecord {
+  transport_no: string;
+  date: string; // YYYY-MM-DD
+  direction: 'incoming' | 'outgoing';
+  vehicle_number: string; // Number plate e.g. GJ-05-AB-1234
+  transporter_name: string;
+  driver_name?: string;
+  driver_mobile?: string;
+  party_name?: string;
+  lr_bilty_no?: string;
+  from_location?: string;
+  to_location?: string;
+  freight_charge_paise: number;
+  status: 'in_transit' | 'received' | 'delivered';
+  items: TransportItemLine[];
+  notes?: string;
 }
 
 export interface OfflineQueueItem {

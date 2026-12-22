@@ -36,8 +36,14 @@ export const BrandHeader: React.FC = () => {
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm font-semibold text-blue-100">
               <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-0.5 border border-white/15">
                 <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
-                {t('app.gst')}: {shopProfile.gst_number || 'Not Set'}
+                {t('app.gst')} 1: {shopProfile.gst_number || 'Not Set'}
               </span>
+              {shopProfile.gst_number_secondary && (
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-400/20 px-2.5 py-0.5 border border-amber-300/30 text-amber-100">
+                  <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+                  {t('app.gst')} 2: {shopProfile.gst_number_secondary}
+                </span>
+              )}
               <span>{shopProfile.phone}</span>
             </div>
           </div>

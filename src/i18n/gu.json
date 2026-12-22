@@ -55,8 +55,12 @@
   "nav": {
     "dashboard": "ડેશબોર્ડ",
     "inventory": "સ્ટોક / માલ",
+    "categories": "કેટેગરી (Categories)",
     "catalogue": "કેટલોગ",
     "stock_transfer": "સ્ટોક ટ્રાન્સફર",
+    "transport": "ટ્રાન્સપોર્ટ",
+    "parties": "ગ્રાહક અને સપ્લાયર",
+    "gst_bills": "બધા GST બિલ ડેટા",
     "sales": "વેચાણ",
     "new_sale": "નવું બિલ",
     "purchases": "ખરીદી",

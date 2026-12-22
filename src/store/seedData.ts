@@ -31,6 +31,7 @@ import {
   StockMovement,
   StockTransfer,
   TempMoney,
+  TransportEntry,
   UpiTransaction
 } from '@/types';
 import { calculateBillLine, calculateBillTotals, formatBillNumber, todayIST, currentMonthIST } from '@/lib/format';
@@ -101,6 +102,7 @@ export interface AppState {
   loginHistory: LoginHistoryRecord[];
   auditLog: AuditLogRecord[];
   backups: BackupRecord[];
+  transports: TransportEntry[];
   ownerPasswordHash: string; // demo-only password check for permanent delete
 }
 
@@ -206,10 +208,14 @@ export function createSeedState(): AppState {
       shop_name_primary: 'KRISHNA TRADERS',
       shop_name_secondary: 'KRISHNA INTERIOR',
       gst_number: '24ABCPK1234F1Z5',
+      gst_number_secondary: '',
       address: 'Shop No. 12, Station Road, Near GIDC Circle, Surat, Gujarat – 395003',
       phone: '+91 98250 12345',
       email: 'anshmistry10608@gmail.com',
       upi_id: 'krishnatraders@okicici',
+      qr_codes: [
+        { id: 'qr-default-1', label: 'Krishna Traders UPI', upi_id: 'krishnatraders@okicici', is_default: true }
+      ],
       owner_name: 'Ansh Mistry',
       owner_mobile: '+91 98250 12345',
       bill_terms:
@@ -233,6 +239,7 @@ export function createSeedState(): AppState {
         full_name: 'Ansh Mistry',
         phone: '+91 98250 12345',
         role: 'owner',
+        password: 'krishna123',
         language: 'en',
         active: true,
         can_view_owner_contact: true,
@@ -249,6 +256,7 @@ export function createSeedState(): AppState {
         full_name: 'Rajesh Patel',
         phone: '+91 98251 22334',
         role: 'manager',
+        password: 'manager123',
         language: 'en',
         active: true,
         can_view_owner_contact: false,
@@ -685,6 +693,32 @@ export function createSeedState(): AppState {
     ],
     backups: [
       { id: 'bk-1', filename: `krishna_backup_${daysAgo(1)}.json`, created_at: new Date(Date.now() - 86400000).toISOString(), created_by: ownerId, size_bytes: 48200, record_count: 34, trigger: 'scheduled', status: 'success' }
+    ],
+    transports: [
+      {
+        id: 'trp-1',
+        transport_no: 'TRP/2026-27/0001',
+        date: daysAgo(1),
+        direction: 'incoming',
+        vehicle_number: 'GJ-05-BT-4821',
+        transporter_name: 'Surat Express Roadways',
+        driver_name: 'Mahesh Solanki',
+        driver_mobile: '9825077112',
+        party_name: 'Gujarat Plywood Distributors',
+        lr_bilty_no: 'LR-88412',
+        from_location: 'Ahmedabad',
+        to_location: 'Godown #1, Surat',
+        freight_charge_paise: 180000,
+        status: 'received',
+        items: [
+          { id: 'ti-1', item_id: 'item-fevicol', item_name: 'Fevicol SH Synthetic Adhesive 5kg', quantity: 12, unit: 'bucket' }
+        ],
+        notes: 'Unloaded safely at Godown #1',
+        created_at: now,
+        created_by: ownerId,
+        updated_at: now,
+        deleted_at: null
+      }
     ]
   };
 }

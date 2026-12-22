@@ -32,6 +32,10 @@ import { UsersPermissionsPage } from '@/pages/UsersPermissionsPage';
 import { DatabaseBackupPage } from '@/pages/DatabaseBackupPage';
 import { AuditLogPage } from '@/pages/AuditLogPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { PartiesPage } from '@/pages/PartiesPage';
+import { GstBillsPage } from '@/pages/GstBillsPage';
+import { TransportPage } from '@/pages/TransportPage';
+import { CategoriesPage } from '@/pages/CategoriesPage';
 import { Card, CardContent } from '@/components/ui';
 
 const Guard: React.FC<{ module?: ModuleKey; ownerOnly?: boolean; children: React.ReactNode }> = ({
@@ -86,8 +90,12 @@ export function App() {
         >
           <Route index element={<DashboardPage />} />
           <Route path="inventory" element={<Guard module="inventory"><InventoryPage /></Guard>} />
+          <Route path="categories" element={<Guard module="inventory"><CategoriesPage /></Guard>} />
           <Route path="catalogue" element={<Guard module="inventory"><CataloguePage /></Guard>} />
           <Route path="stock-transfer" element={<Guard module="stock_transfer"><StockTransferPage /></Guard>} />
+          <Route path="transport" element={<Guard module="inventory"><TransportPage /></Guard>} />
+          <Route path="parties" element={<Guard module="ledger"><PartiesPage /></Guard>} />
+          <Route path="gst-bills" element={<Guard module="sales"><GstBillsPage /></Guard>} />
           <Route path="sales" element={<Guard module="sales"><SalesPage /></Guard>} />
           <Route path="sales/new" element={<Guard module="sales"><NewSalePage /></Guard>} />
           <Route path="purchases" element={<Guard module="purchases"><PurchasesPage /></Guard>} />

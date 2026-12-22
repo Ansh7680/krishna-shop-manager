@@ -55,8 +55,12 @@
   "nav": {
     "dashboard": "Dashboard",
     "inventory": "Inventory",
+    "categories": "Categories",
     "catalogue": "Catalogue",
     "stock_transfer": "Stock Transfer",
+    "transport": "Transport",
+    "parties": "Customers & Suppliers",
+    "gst_bills": "All GST Bill Data",
     "sales": "Sales",
     "new_sale": "New Bill",
     "purchases": "Purchases",

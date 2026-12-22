@@ -15,9 +15,11 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
   const docRef = useRef<HTMLDivElement>(null);
 
   const qrAmountPaise = sale.balance_paise > 0 ? sale.balance_paise : sale.total_paise;
-  const upiUrl = shop.upi_id
+  const activeUpiId = sale.qr_upi_id || shop.upi_id;
+  const activeQrImage = sale.qr_image_url || '';
+  const upiUrl = activeUpiId
     ? buildUpiUrl({
-        upiId: shop.upi_id,
+        upiId: activeUpiId,
         shopName: `${shop.shop_name_primary}`,
         amountPaise: qrAmountPaise,
         billNo: sale.bill_no
@@ -113,9 +115,10 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                 <p className="text-[11px] font-semibold text-slate-800">
                   Ph: {shop.phone} {shop.email ? `• ${shop.email}` : ''}
                 </p>
-                {shop.gst_number && (
+                {(sale.shop_gst_used || shop.gst_number) && (
                   <p className="text-[11px] font-bold text-slate-900 mt-0.5">
-                    {t('app.gst')}: {shop.gst_number}
+                    {t('app.gst')}: {sale.shop_gst_used || shop.gst_number}
+                    {!sale.shop_gst_used && shop.gst_number_secondary ? ` | ${shop.gst_number_secondary}` : ''}
                   </p>
                 )}
               </div>
@@ -225,15 +228,19 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                 </div>
               </div>
 
-              {/* UPI QR Code (ONLY printed if UPI ID is configured) */}
-              {shop.upi_id && upiUrl && (
+              {/* Selected Payment QR Code (uploaded QR image or generated UPI QR) */}
+              {(activeQrImage || (activeUpiId && upiUrl)) && (
                 <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50/50 p-2.5">
                   <div className="bg-white p-1.5 rounded border border-slate-200 shrink-0">
-                    <QRCodeSVG value={upiUrl} size={format === 'thermal80' ? 76 : 92} level="M" />
+                    {activeQrImage ? (
+                      <img src={activeQrImage} alt="Payment QR" className={format === 'thermal80' ? 'h-[76px] w-[76px] object-contain' : 'h-[92px] w-[92px] object-contain'} />
+                    ) : (
+                      <QRCodeSVG value={upiUrl} size={format === 'thermal80' ? 76 : 92} level="M" />
+                    )}
                   </div>
                   <div className="text-[11px] min-w-0">
-                    <p className="font-bold text-blue-950">{t('app.scanToPay')}</p>
-                    <p className="font-semibold text-slate-700 break-all">{shop.upi_id}</p>
+                    <p className="font-bold text-blue-950">{sale.qr_label || t('app.scanToPay')}</p>
+                    {activeUpiId && <p className="font-semibold text-slate-700 break-all">{activeUpiId}</p>}
                     <p className="font-extrabold text-slate-900 mt-0.5 tabular-nums">{formatINR(qrAmountPaise)}</p>
                   </div>
                 </div>

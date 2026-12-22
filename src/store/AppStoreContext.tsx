@@ -32,13 +32,15 @@ import {
   ReminderTemplate,
   Sale,
   ShopProfile,
+  ShopQrCode,
   StockMovement,
   StockMovementType,
   StockTransfer,
   TempMoney,
+  TransportEntry,
   UpiTransaction
 } from '@/types';
-import { AppState, createSeedState } from './seedData';
+import { AppState, buildPermissions, createSeedState } from './seedData';
 import {
   clearPersistedState,
   loadOfflineQueue,
@@ -67,7 +69,8 @@ export type SoftDeleteTable =
   | 'tempMoney'
   | 'upiTransactions'
   | 'locations'
-  | 'accounts';
+  | 'accounts'
+  | 'transports';
 
 interface ToastState {
   message: string;
@@ -87,6 +90,7 @@ interface AppContextValue {
   // Auth & RBAC
   loginAsUser: (userId: string) => void;
   loginWithCredentials: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  registerUserRequest: (data: { full_name: string; email: string; phone: string; password: string }) => { ok: boolean; error?: string };
   bootstrapOwnerPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogle: () => Promise<void>;
   logout: () => void;
@@ -104,8 +108,10 @@ interface AppContextValue {
 
   // Inventory
   addLocation: (data: { name: string; code: string; address: string }) => void;
-  addCategory: (name: string) => void;
-  addItem: (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id: string }) => Item;
+  addCategory: (name: string, description?: string) => ItemCategory;
+  updateCategory: (id: string, patch: Partial<ItemCategory>) => void;
+  deleteCategory: (id: string) => void;
+  addItem: (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id?: string; stock_by_location?: Record<string, number> }) => Item;
   updateItem: (id: string, patch: Partial<Item>) => void;
   addStockMovement: (params: {
     item_id: string;
@@ -132,6 +138,14 @@ interface AppContextValue {
   addParty: (data: Omit<Party, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at'>) => Party;
   updateParty: (id: string, patch: Partial<Party>) => void;
 
+  // Shop Profile & QR Codes
+  addQrCode: (qr: Omit<ShopQrCode, 'id'>) => ShopQrCode;
+  deleteQrCode: (id: string) => void;
+
+  // Transport
+  addTransport: (data: Omit<TransportEntry, 'id' | 'transport_no' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at'>) => TransportEntry;
+  updateTransport: (id: string, patch: Partial<TransportEntry>) => void;
+
   // Sales / Purchases / Returns / Bookings
   createSale: (params: {
     date: string;
@@ -140,6 +154,11 @@ interface AppContextValue {
     party_mobile?: string;
     party_address?: string;
     party_gst?: string;
+    shop_gst_used?: string;
+    qr_code_id?: string;
+    qr_label?: string;
+    qr_upi_id?: string;
+    qr_image_url?: string;
     items: BillLineItem[];
     extra_discount_paise: number;
     weight_charge_paise?: number;
@@ -161,6 +180,11 @@ interface AppContextValue {
     party_mobile?: string;
     party_address?: string;
     party_gst?: string;
+    shop_gst_used?: string;
+    qr_code_id?: string;
+    qr_label?: string;
+    qr_upi_id?: string;
+    qr_image_url?: string;
     items: BillLineItem[];
     extra_discount_paise: number;
     weight_charge_paise?: number;
@@ -278,7 +302,22 @@ const AppStoreContext = createContext<AppContextValue | null>(null);
 
 export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { i18n } = useTranslation();
-  const [state, setState] = useState<AppState>(() => loadPersistedState<AppState>(createSeedState()));
+  const [state, setState] = useState<AppState>(() => {
+    const seed = createSeedState();
+    const loaded = loadPersistedState<Partial<AppState>>(seed);
+    return {
+      ...seed,
+      ...loaded,
+      transports: Array.isArray(loaded.transports) ? loaded.transports : seed.transports,
+      shopProfile: {
+        ...seed.shopProfile,
+        ...(loaded.shopProfile || {}),
+        qr_codes: Array.isArray(loaded.shopProfile?.qr_codes) && loaded.shopProfile.qr_codes.length > 0
+          ? loaded.shopProfile.qr_codes
+          : seed.shopProfile.qr_codes
+      }
+    };
+  });
   const [currentUserId, setCurrentUserId] = useState<string | null>(() => loadSavedUserId() || 'user-owner-1');
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [pendingSyncQueue, setPendingSyncQueue] = useState<OfflineQueueItem[]>(() => loadOfflineQueue());
@@ -458,13 +497,59 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         else if (data.user) loginAsUser(state.profiles[0].id);
         return { ok: true };
       }
-      const user = state.profiles.find((p) => p.email.toLowerCase() === email.trim().toLowerCase() && p.active);
-      if (!user) return { ok: false, error: 'Account not found. Try a Quick Demo account or check email.' };
-      if (password.length < 4) return { ok: false, error: 'Password must be at least 4 characters.' };
+      const user = state.profiles.find((p) => p.email.toLowerCase() === email.trim().toLowerCase());
+      if (!user) return { ok: false, error: 'Account not found. Please Sign Up / Request Access first.' };
+      if (!user.active || user.pending_approval) {
+        return { ok: false, error: 'Your account is waiting for Owner approval in Users & Access.' };
+      }
+      if (user.password) {
+        if (password !== user.password) {
+          return { ok: false, error: 'Incorrect password. Contact the Owner if you forgot it.' };
+        }
+      } else if (password.length < 4) {
+        return { ok: false, error: 'Password must be at least 4 characters.' };
+      }
       loginAsUser(user.id);
       return { ok: true };
     },
     [state.profiles, loginAsUser]
+  );
+
+  const registerUserRequest = useCallback(
+    (data: { full_name: string; email: string; phone: string; password: string }) => {
+      const email = data.email.trim().toLowerCase();
+      if (!email || !data.full_name.trim()) return { ok: false, error: 'Name and email are required.' };
+      if (data.password.length < 4) return { ok: false, error: 'Password must be at least 4 characters.' };
+      if (state.profiles.some((p) => p.email.toLowerCase() === email)) {
+        return { ok: false, error: 'An account with this email already exists. Please use Login.' };
+      }
+      const now = new Date().toISOString();
+      const newProfile: Profile = {
+        id: generateId('user'),
+        email,
+        full_name: data.full_name.trim(),
+        phone: data.phone.trim(),
+        role: 'staff',
+        password: data.password,
+        pending_approval: true,
+        language: 'en',
+        active: false, // Owner approves & enables in Users & Access
+        can_view_owner_contact: false,
+        permissions: buildPermissions('staff'),
+        allowed_item_ids: [],
+        allowed_category_ids: null,
+        session_timeout_minutes: 30,
+        created_at: now
+      };
+      setState((prev) => ({
+        ...prev,
+        profiles: [...prev.profiles, newProfile],
+        auditLog: appendAudit(prev, 'create', 'users', newProfile.id, `Access requested: ${newProfile.email}`)
+      }));
+      notify('Request sent! Owner will approve your access in Users & Access.', 'info');
+      return { ok: true };
+    },
+    [appendAudit, notify, state.profiles]
   );
 
   const bootstrapOwnerPassword = useCallback(
@@ -627,11 +712,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const addCategory = useCallback(
-    (name: string) => {
+    (name: string, description = ''): ItemCategory => {
       const now = new Date().toISOString();
       const cat: ItemCategory = {
         id: generateId('cat'),
         name: name.trim(),
+        description: description.trim() || undefined,
         created_at: now,
         created_by: currentUser?.id || 'system',
         updated_at: now,
@@ -639,40 +725,78 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
       setState((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
       notify(`Category "${cat.name}" added`);
+      return cat;
     },
     [currentUser, notify]
   );
 
+  const updateCategory = useCallback(
+    (id: string, patch: Partial<ItemCategory>) => {
+      setState((prev) => ({
+        ...prev,
+        categories: prev.categories.map((c) => (c.id === id ? { ...c, ...patch, updated_at: new Date().toISOString() } : c))
+      }));
+      notify('Category updated');
+    },
+    [notify]
+  );
+
+  const deleteCategory = useCallback(
+    (id: string) => {
+      const inUse = state.items.some((i) => !i.deleted_at && i.category_id === id);
+      if (inUse) {
+        notify('Move or delete items in this category first before deleting it.', 'error');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        categories: prev.categories.filter((c) => c.id !== id)
+      }));
+      notify('Category deleted');
+    },
+    [notify, state.items]
+  );
+
   const addItem = useCallback(
-    (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id: string }): Item => {
+    (data: Omit<Item, 'id' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at' | 'stock_by_location'> & { initial_location_id?: string; stock_by_location?: Record<string, number> }): Item => {
       const now = new Date().toISOString();
-      const { initial_location_id, ...rest } = data;
+      const { initial_location_id, stock_by_location: suppliedMap, ...rest } = data;
+      const locMap: Record<string, number> =
+        suppliedMap && Object.keys(suppliedMap).length > 0
+          ? { ...suppliedMap }
+          : initial_location_id
+          ? { [initial_location_id]: data.opening_stock }
+          : {};
+      const totalOpening = Object.values(locMap).reduce((s, v) => s + (Number(v) || 0), 0);
       const item: Item = {
         ...rest,
+        opening_stock: totalOpening || data.opening_stock,
         id: generateId('item'),
-        stock_by_location: { [initial_location_id]: data.opening_stock },
+        stock_by_location: locMap,
         created_at: now,
         created_by: currentUser?.id || 'system',
         updated_at: now,
         deleted_at: null
       };
-      const openingMv: StockMovement = {
-        id: generateId('sm'),
-        item_id: item.id,
-        location_id: initial_location_id,
-        movement_type: 'opening',
-        quantity: data.opening_stock,
-        reference_no: 'OPEN',
-        note: 'Opening stock',
-        created_at: now,
-        created_by: currentUser?.id || 'system',
-        updated_at: now,
-        deleted_at: null
-      };
+      const openingMvs: StockMovement[] = Object.entries(locMap)
+        .filter(([, q]) => Number(q) > 0)
+        .map(([locId, q]) => ({
+          id: generateId('sm'),
+          item_id: item.id,
+          location_id: locId,
+          movement_type: 'opening',
+          quantity: Number(q),
+          reference_no: 'OPEN',
+          note: 'Opening stock',
+          created_at: now,
+          created_by: currentUser?.id || 'system',
+          updated_at: now,
+          deleted_at: null
+        }));
       setState((prev) => ({
         ...prev,
         items: [item, ...prev.items],
-        stockMovements: data.opening_stock > 0 ? [openingMv, ...prev.stockMovements] : prev.stockMovements,
+        stockMovements: [...openingMvs, ...prev.stockMovements],
         auditLog: appendAudit(prev, 'create', 'inventory', item.id, item.name)
       }));
       notify(`Item "${item.name}" added`);
@@ -868,6 +992,80 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return [...prev.cashCounterDays, day].sort((a, b) => b.date.localeCompare(a.date));
   };
 
+  const addQrCode = useCallback(
+    (qr: Omit<ShopQrCode, 'id'>): ShopQrCode => {
+      const created: ShopQrCode = { ...qr, id: generateId('qr') };
+      setState((prev) => {
+        const list = prev.shopProfile.qr_codes || [];
+        return {
+          ...prev,
+          shopProfile: {
+            ...prev.shopProfile,
+            qr_codes: created.is_default
+              ? [...list.map((q) => ({ ...q, is_default: false })), created]
+              : [...list, created],
+            updated_at: new Date().toISOString()
+          }
+        };
+      });
+      notify(`QR Code "${created.label}" saved`);
+      return created;
+    },
+    [notify]
+  );
+
+  const deleteQrCode = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        shopProfile: {
+          ...prev.shopProfile,
+          qr_codes: (prev.shopProfile.qr_codes || []).filter((q) => q.id !== id),
+          updated_at: new Date().toISOString()
+        }
+      }));
+      notify('QR Code removed');
+    },
+    [notify]
+  );
+
+  const addTransport = useCallback(
+    (data: Omit<TransportEntry, 'id' | 'transport_no' | 'created_at' | 'created_by' | 'updated_at' | 'deleted_at'>): TransportEntry => {
+      const now = new Date().toISOString();
+      const entry: TransportEntry = {
+        ...data,
+        id: generateId('trp'),
+        transport_no: formatBillNumber('TRP', data.date, state.transports.length + 1),
+        created_at: now,
+        created_by: currentUser?.id || 'system',
+        updated_at: now,
+        deleted_at: null
+      };
+      setState((prev) => ({
+        ...prev,
+        transports: [entry, ...prev.transports],
+        auditLog: appendAudit(prev, 'create', 'transport', entry.id, `${entry.vehicle_number} (${entry.transport_no})`)
+      }));
+      notify(`Transport ${entry.transport_no} saved (${entry.vehicle_number})`);
+      return entry;
+    },
+    [appendAudit, currentUser, notify, state.transports.length]
+  );
+
+  const updateTransport = useCallback(
+    (id: string, patch: Partial<TransportEntry>) => {
+      setState((prev) => ({
+        ...prev,
+        transports: prev.transports.map((tr) =>
+          tr.id === id ? { ...tr, ...patch, updated_at: new Date().toISOString() } : tr
+        ),
+        auditLog: appendAudit(prev, 'update', 'transport', id, patch.vehicle_number || id)
+      }));
+      notify('Transport record updated');
+    },
+    [appendAudit, notify]
+  );
+
   const createSale = useCallback(
     (params: {
       date: string;
@@ -876,6 +1074,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_mobile?: string;
       party_address?: string;
       party_gst?: string;
+      shop_gst_used?: string;
+      qr_code_id?: string;
+      qr_label?: string;
+      qr_upi_id?: string;
+      qr_image_url?: string;
       items: BillLineItem[];
       extra_discount_paise: number;
       weight_charge_paise?: number;
@@ -920,6 +1123,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_mobile: params.party_mobile,
         party_address: params.party_address,
         party_gst: params.party_gst,
+        shop_gst_used: params.shop_gst_used,
+        qr_code_id: params.qr_code_id,
+        qr_label: params.qr_label,
+        qr_upi_id: params.qr_upi_id,
+        qr_image_url: params.qr_image_url,
         items: params.items,
         ...totals,
         payment_mode: params.payment_mode,
@@ -1109,6 +1317,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_mobile?: string;
       party_address?: string;
       party_gst?: string;
+      shop_gst_used?: string;
+      qr_code_id?: string;
+      qr_label?: string;
+      qr_upi_id?: string;
+      qr_image_url?: string;
       items: BillLineItem[];
       extra_discount_paise: number;
       weight_charge_paise?: number;
@@ -1148,6 +1361,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_mobile: params.party_mobile,
         party_address: params.party_address,
         party_gst: params.party_gst,
+        shop_gst_used: params.shop_gst_used,
+        qr_code_id: params.qr_code_id,
+        qr_label: params.qr_label,
+        qr_upi_id: params.qr_upi_id,
+        qr_image_url: params.qr_image_url,
         items: params.items,
         ...totals,
         payment_mode: params.payment_mode,
@@ -2594,6 +2812,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     notify,
     loginAsUser,
     loginWithCredentials,
+    registerUserRequest,
     bootstrapOwnerPassword,
     loginWithGoogle,
     logout,
@@ -2608,8 +2827,14 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     removeUser,
     addLocation,
     addCategory,
+    updateCategory,
+    deleteCategory,
     addItem,
     updateItem,
+    addQrCode,
+    deleteQrCode,
+    addTransport,
+    updateTransport,
     addStockMovement,
     transferStock,
     generateCatalogueLink,

@@ -31,6 +31,7 @@ export const InventoryPage: React.FC = () => {
   const [purchasePrice, setPurchasePrice] = useState('');
   const [sellingPrice, setSellingPrice] = useState('');
   const [openingStock, setOpeningStock] = useState('0');
+  const [locStocks, setLocStocks] = useState<Record<string, string>>({});
   const [minStock, setMinStock] = useState('5');
   const [hsnCode, setHsnCode] = useState('');
   const [gstPercent, setGstPercent] = useState('18');
@@ -89,6 +90,11 @@ export const InventoryPage: React.FC = () => {
     setPurchasePrice(String(item.purchase_price_paise / 100));
     setSellingPrice(String(item.selling_price_paise / 100));
     setOpeningStock(String(item.opening_stock));
+    const map: Record<string, string> = {};
+    activeLocations.forEach((l) => {
+      map[l.id] = String(item.stock_by_location[l.id] || 0);
+    });
+    setLocStocks(map);
     setMinStock(String(item.min_stock_alert));
     setHsnCode(item.hsn_code);
     setGstPercent(String(item.gst_percent));
@@ -101,6 +107,12 @@ export const InventoryPage: React.FC = () => {
   const handleCreateItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const parsedLocMap: Record<string, number> = {};
+    activeLocations.forEach((l) => {
+      parsedLocMap[l.id] = Math.max(0, Number(locStocks[l.id] || 0) || 0);
+    });
+    const totalFromLocs = Object.values(parsedLocMap).reduce((s, v) => s + v, 0);
+
     if (editItemId) {
       updateItem(editItemId, {
         name: name.trim(),
@@ -114,7 +126,8 @@ export const InventoryPage: React.FC = () => {
         gst_percent: Number(gstPercent) || 0,
         photos,
         show_in_catalogue: showInCat,
-        description
+        description,
+        stock_by_location: parsedLocMap
       });
     } else {
       addItem({
@@ -124,18 +137,19 @@ export const InventoryPage: React.FC = () => {
         unit,
         purchase_price_paise: rupeesToPaise(purchasePrice),
         selling_price_paise: rupeesToPaise(sellingPrice),
-        opening_stock: Number(openingStock) || 0,
+        opening_stock: totalFromLocs || Number(openingStock) || 0,
         min_stock_alert: Number(minStock) || 0,
         hsn_code: hsnCode.trim(),
         gst_percent: Number(gstPercent) || 0,
         photos,
         show_in_catalogue: showInCat,
         description,
-        initial_location_id: initialLoc || activeLocations[0]?.id
+        initial_location_id: initialLoc || activeLocations[0]?.id,
+        stock_by_location: parsedLocMap
       });
     }
     setEditItemId(null);
-    setName(''); setSku(''); setPurchasePrice(''); setSellingPrice(''); setOpeningStock('0'); setPhotos([]); setDescription('');
+    setName(''); setSku(''); setPurchasePrice(''); setSellingPrice(''); setOpeningStock('0'); setLocStocks({}); setPhotos([]); setDescription('');
     setAddItemOpen(false);
   };
 
@@ -255,11 +269,21 @@ export const InventoryPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Per-location stock chips */}
+                {/* Per-location stock chips with quick Add button */}
                 <div className="px-3.5 pb-3 flex flex-wrap gap-1.5">
                   {activeLocations.map((loc) => (
                     <span key={loc.id} className="inline-flex items-center gap-1 rounded-md bg-slate-100 border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700">
                       {loc.name}: <strong className="text-slate-950">{item.stock_by_location[loc.id] || 0}</strong>
+                      {hasPermission('inventory', 'add') && (
+                        <button
+                          type="button"
+                          onClick={() => { setStockModalItem(item.id); setMvLocation(loc.id); }}
+                          className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded bg-amber-400 text-slate-950 hover:bg-amber-300 font-extrabold"
+                          title={`Add stock to ${loc.name}`}
+                        >
+                          +
+                        </button>
+                      )}
                     </span>
                   ))}
                   <span className="inline-flex items-center rounded-md bg-blue-50 border border-blue-200 px-2 py-1 text-[11px] font-bold text-blue-900">
@@ -323,15 +347,26 @@ export const InventoryPage: React.FC = () => {
               <Label>{t('inventory.sellingPrice')} (₹)</Label>
               <Input type="number" step="0.01" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} required />
             </div>
-            <div>
-              <Label>{t('inventory.openingStock')}</Label>
-              <Input type="number" step="0.01" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} />
-            </div>
-            <div>
-              <Label>Location for Opening Stock</Label>
-              <Select value={initialLoc} onChange={(e) => setInitialLoc(e.target.value)}>
-                {activeLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </Select>
+            <div className="sm:col-span-2 rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2">
+              <p className="text-xs font-bold text-blue-950">Stock Quantity by Location (Main Shop &amp; Godown)</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {activeLocations.map((loc) => (
+                  <div key={loc.id}>
+                    <Label className="text-xs">{loc.name}</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={locStocks[loc.id] ?? '0'}
+                      onChange={(e) => setLocStocks((prev) => ({ ...prev, [loc.id]: e.target.value }))}
+                      placeholder="0"
+                    />
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] font-semibold text-blue-900">
+                Total Stock: {activeLocations.reduce((s, l) => s + (Number(locStocks[l.id] || 0) || 0), 0)} {unit}
+              </p>
             </div>
             <div>
               <Label>{t('inventory.minStockAlert')}</Label>

@@ -33,7 +33,11 @@ import {
   X,
   PlusCircle,
   MoreHorizontal,
-  Phone
+  Phone,
+  Truck,
+  FolderKanban,
+  ShieldCheck,
+  UserSquare2
 } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { ModuleKey } from '@/types';
@@ -56,12 +60,16 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/', labelKey: 'nav.dashboard', icon: LayoutDashboard, module: 'dashboard', group: 'main' },
   { to: '/sales/new', labelKey: 'nav.new_sale', icon: PlusCircle, module: 'sales', group: 'billing' },
   { to: '/sales', labelKey: 'nav.sales', icon: Receipt, module: 'sales', group: 'billing' },
+  { to: '/gst-bills', labelKey: 'nav.gst_bills', icon: ShieldCheck, module: 'sales', group: 'billing' },
   { to: '/purchases', labelKey: 'nav.purchases', icon: ShoppingCart, module: 'purchases', group: 'billing' },
   { to: '/returns', labelKey: 'nav.returns', icon: RotateCcw, module: 'returns', group: 'billing' },
   { to: '/bookings', labelKey: 'nav.bookings', icon: CalendarClock, module: 'bookings', group: 'billing' },
+  { to: '/parties', labelKey: 'nav.parties', icon: UserSquare2, module: 'ledger', group: 'finance' },
   { to: '/inventory', labelKey: 'nav.inventory', icon: Package, module: 'inventory', group: 'inventory' },
+  { to: '/categories', labelKey: 'nav.categories', icon: FolderKanban, module: 'inventory', group: 'inventory' },
   { to: '/catalogue', labelKey: 'nav.catalogue', icon: ImageIcon, module: 'inventory', group: 'inventory' },
   { to: '/stock-transfer', labelKey: 'nav.stock_transfer', icon: ArrowLeftRight, module: 'stock_transfer', group: 'inventory' },
+  { to: '/transport', labelKey: 'nav.transport', icon: Truck, module: 'inventory', group: 'inventory' },
   { to: '/ledger', labelKey: 'nav.ledger', icon: BookOpen, module: 'ledger', group: 'finance' },
   { to: '/cash-counter', labelKey: 'nav.cash_counter', icon: Banknote, module: 'cash_counter', group: 'finance' },
   { to: '/temp-money', labelKey: 'nav.temp_money', icon: HandCoins, module: 'temp_money', group: 'finance' },
