@@ -19,7 +19,6 @@ import { PaymentMode, Sale } from '@/types';
 import {
   calculateBillLine,
   calculateBillTotals,
-  formatBillNumber,
   formatINR,
   paiseToRupees,
   rupeesToPaise,
@@ -41,6 +40,7 @@ import {
   Textarea
 } from '@/components/ui';
 import { InvoiceDocument } from '@/components/billing/InvoiceDocument';
+import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
 
 export type BillKind = 'sale' | 'purchase' | 'sale_return' | 'purchase_return' | 'booking';
 
@@ -105,10 +105,6 @@ export const NewSalePage: React.FC = () => {
 
   const [partyId, setPartyId] = useState(allParties[0]?.id || '');
   const [partyGst, setPartyGst] = useState(allParties[0]?.gst_number || '');
-  const [series, setSeries] = useState('Main');
-  const [voucherGstType, setVoucherGstType] = useState('L/GST-18%');
-  const [defaultMatCentre, setDefaultMatCentre] = useState(locs[0]?.id || '');
-  const [activeRowIdx, setActiveRowIdx] = useState<number>(0);
   const [shopGstUsed, setShopGstUsed] = useState(state.shopProfile.gst_number || '');
   const savedQrs = state.shopProfile.qr_codes || [];
   const [selectedQrId, setSelectedQrId] = useState(savedQrs.find((q) => q.is_default)?.id || savedQrs[0]?.id || '');
@@ -146,43 +142,30 @@ export const NewSalePage: React.FC = () => {
   const [qiStock, setQiStock] = useState('10');
   const [qiPhoto, setQiPhoto] = useState('');
 
-  const makeBlankLine = (locId = defaultMatCentre || locs[0]?.id || ''): DraftLine => ({
+  const makeBlankLine = (locId?: string): DraftLine => ({
     id: generateId('line'),
     item_id: '',
-    location_id: locId,
+    location_id: locId || locs[0]?.id || '',
     quantity: '',
     rate: '',
     discount: '0',
     gst_percent: '18'
   });
 
-  const makePaddedLines = (existing: DraftLine[], minRows = 10): DraftLine[] => {
-    const out = [...existing];
-    while (out.length < minRows) {
-      out.push(makeBlankLine());
-    }
-    return out;
-  };
-
-  const defaultItem = items[0];
-  const [lines, setLines] = useState<DraftLine[]>(() =>
-    makePaddedLines(
-      defaultItem
-        ? [
-            {
-              id: generateId('line'),
-              item_id: defaultItem.id,
-              location_id: locs[0]?.id || '',
-              quantity: '1',
-              rate: String(defaultItem.selling_price_paise / 100),
-              discount: '0',
-              gst_percent: String(defaultItem.gst_percent ?? 18)
-            }
-          ]
-        : [],
-      10
-    )
-  );
+  const [defaultLocId, setDefaultLocId] = useState(locs[0]?.id || '');
+  const [activeLineId, setActiveLineId] = useState<string>('');
+  const [lines, setLines] = useState<DraftLine[]>(() => {
+    const firstLoc = locs[0]?.id || '';
+    return Array.from({ length: 10 }, () => ({
+      id: generateId('line'),
+      item_id: '',
+      location_id: firstLoc,
+      quantity: '',
+      rate: '',
+      discount: '0',
+      gst_percent: '18'
+    }));
+  });
 
   // Load record when editing (?type=...&editId=...)
   useEffect(() => {
@@ -202,7 +185,7 @@ export const NewSalePage: React.FC = () => {
       setOnlineAmount(String(paiseToRupees(s.online_amount_paise)));
       if (s.account_id) setAccountId(s.account_id);
       setNotes(s.notes || '');
-      setLines(makePaddedLines(s.items.map((i) => ({
+      setLines(s.items.map((i) => ({
         id: i.id,
         item_id: i.item_id,
         location_id: i.location_id,
@@ -210,7 +193,7 @@ export const NewSalePage: React.FC = () => {
         rate: String(paiseToRupees(i.rate_paise)),
         discount: String(paiseToRupees(i.discount_paise)),
         gst_percent: String(i.gst_percent)
-      })), 10));
+      })));
     } else if (initialType === 'purchase') {
       const p = state.purchases.find((x) => x.id === editId);
       if (!p) return;
@@ -227,7 +210,7 @@ export const NewSalePage: React.FC = () => {
       setOnlineAmount(String(paiseToRupees(p.online_amount_paise)));
       if (p.account_id) setAccountId(p.account_id);
       setNotes(p.notes || '');
-      setLines(makePaddedLines(p.items.map((i) => ({
+      setLines(p.items.map((i) => ({
         id: i.id,
         item_id: i.item_id,
         location_id: i.location_id,
@@ -235,7 +218,7 @@ export const NewSalePage: React.FC = () => {
         rate: String(paiseToRupees(i.rate_paise)),
         discount: String(paiseToRupees(i.discount_paise)),
         gst_percent: String(i.gst_percent)
-      })), 10));
+      })));
     } else if (initialType === 'sale_return' || initialType === 'purchase_return') {
       const r = state.returns.find((x) => x.id === editId);
       if (!r) return;
@@ -248,7 +231,7 @@ export const NewSalePage: React.FC = () => {
       setExtraDiscount(String(paiseToRupees(r.discount_paise || 0)));
       setWeightCharge(String(paiseToRupees(r.weight_charge_paise || 0)));
       setWagesCharge(String(paiseToRupees(r.wages_charge_paise || 0)));
-      setLines(makePaddedLines(r.items.map((i) => ({
+      setLines(r.items.map((i) => ({
         id: i.id,
         item_id: i.item_id,
         location_id: i.location_id,
@@ -256,7 +239,7 @@ export const NewSalePage: React.FC = () => {
         rate: String(paiseToRupees(i.rate_paise)),
         discount: String(paiseToRupees(i.discount_paise)),
         gst_percent: String(i.gst_percent)
-      })), 10));
+      })));
     } else if (initialType === 'booking') {
       const b = state.bookings.find((x) => x.id === editId);
       if (!b) return;
@@ -274,7 +257,7 @@ export const NewSalePage: React.FC = () => {
       setCashAmount(String(paiseToRupees(b.cash_advance_paise)));
       setOnlineAmount(String(paiseToRupees(b.online_advance_paise)));
       setNotes(b.notes || '');
-      setLines(makePaddedLines(b.items.map((i) => ({
+      setLines(b.items.map((i) => ({
         id: i.id,
         item_id: i.item_id,
         location_id: i.location_id,
@@ -282,7 +265,7 @@ export const NewSalePage: React.FC = () => {
         rate: String(paiseToRupees(i.rate_paise)),
         discount: String(paiseToRupees(i.discount_paise)),
         gst_percent: String(i.gst_percent)
-      })), 10));
+      })));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editId, initialType]);
@@ -327,96 +310,60 @@ export const NewSalePage: React.FC = () => {
     setPartyId(orig.party_id);
     setPartyGst(orig.party_gst || '');
     setLines(
-      makePaddedLines(
-        orig.items.map((i) => ({
-          id: generateId('line'),
-          item_id: i.item_id,
-          location_id: i.location_id,
-          quantity: String(i.quantity),
-          rate: String(paiseToRupees(i.rate_paise)),
-          discount: String(paiseToRupees(i.discount_paise)),
-          gst_percent: String(i.gst_percent)
-        })),
-        10
-      )
+      orig.items.map((i) => ({
+        id: generateId('line'),
+        item_id: i.item_id,
+        location_id: i.location_id,
+        quantity: String(i.quantity),
+        rate: String(paiseToRupees(i.rate_paise)),
+        discount: String(paiseToRupees(i.discount_paise)),
+        gst_percent: String(i.gst_percent)
+      }))
     );
   };
 
-  const lineCalcById = useMemo(() => {
-    const map: Record<string, ReturnType<typeof calculateBillLine>> = {};
+  const computedLineMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof calculateBillLine>>();
     lines.forEach((l) => {
+      if (!l.item_id) return;
       const item = items.find((i) => i.id === l.item_id);
       if (!item) return;
-      const qtyNum = Number(l.quantity) || 0;
-      if (qtyNum <= 0) return;
-      map[l.id] = calculateBillLine({
-        id: l.id,
-        item_id: item.id,
-        item_name: item.name,
-        hsn_code: item.hsn_code,
-        unit: item.unit,
-        location_id: l.location_id || defaultMatCentre || locs[0]?.id || '',
-        quantity: qtyNum,
-        rate_paise: rupeesToPaise(l.rate),
-        discount_paise: rupeesToPaise(l.discount),
-        gst_percent: Number(l.gst_percent) || 0
-      });
+      map.set(
+        l.id,
+        calculateBillLine({
+          id: l.id,
+          item_id: item.id,
+          item_name: item.name,
+          hsn_code: item.hsn_code,
+          unit: item.unit,
+          location_id: l.location_id || defaultLocId || locs[0]?.id || '',
+          quantity: Math.max(0, Number(l.quantity) || 0),
+          rate_paise: rupeesToPaise(l.rate),
+          discount_paise: rupeesToPaise(l.discount),
+          gst_percent: Number(l.gst_percent) || 0
+        })
+      );
     });
     return map;
-  }, [lines, items, locs, defaultMatCentre]);
+  }, [lines, items, locs, defaultLocId]);
 
-  const computedLines = useMemo(() => {
-    return lines
-      .map((l) => lineCalcById[l.id])
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [lines, lineCalcById]);
-
-  const totalQtySum = useMemo(
-    () => computedLines.reduce((s, c) => s + c.quantity, 0),
-    [computedLines]
-  );
-
-  const selectedParty = allParties.find((p) => p.id === partyId);
-  const selectedPartyBalancePaise = useMemo(() => {
-    if (!selectedParty) return 0;
+  const computedLines = useMemo(() => Array.from(computedLineMap.values()), [computedLineMap]);
+  const totalQty = useMemo(() => computedLines.reduce((s, c) => s + c.quantity, 0), [computedLines]);
+  const selectedPartyObj = useMemo(() => allParties.find((p) => p.id === partyId) || null, [allParties, partyId]);
+  const selectedPartyBalance = useMemo(() => {
+    if (!selectedPartyObj) return 0;
     return state.ledgerEntries
-      .filter((l) => !l.deleted_at && l.party_id === selectedParty.id)
-      .reduce((sum, l) => sum + (l.entry_type === 'credit' ? l.balance_paise : -l.balance_paise), 0);
-  }, [state.ledgerEntries, selectedParty]);
-
-  const dateWeekday = useMemo(() => {
-    const d = new Date(`${date}T12:00:00+05:30`);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' });
+      .filter((l) => !l.deleted_at && l.party_id === selectedPartyObj.id)
+      .reduce((s, l) => s + (l.entry_type === 'credit' ? l.balance_paise : -l.balance_paise), 0);
+  }, [selectedPartyObj, state.ledgerEntries]);
+  const activeRowItem = useMemo(() => {
+    const ln = lines.find((l) => l.id === activeLineId) || lines.find((l) => Boolean(l.item_id));
+    return ln ? items.find((i) => i.id === ln.item_id) || null : null;
+  }, [lines, activeLineId, items]);
+  const dayLabel = useMemo(() => {
+    const dt = new Date(`${date}T12:00:00+05:30`);
+    return Number.isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('en-IN', { weekday: 'short' });
   }, [date]);
-
-  const voucherNoPreview = useMemo(() => {
-    if (editId) {
-      if (billKind === 'sale') return state.sales.find((x) => x.id === editId)?.bill_no || 'EDIT';
-      if (billKind === 'purchase') return state.purchases.find((x) => x.id === editId)?.bill_no || 'EDIT';
-      if (billKind === 'booking') return state.bookings.find((x) => x.id === editId)?.booking_no || 'EDIT';
-      return state.returns.find((x) => x.id === editId)?.note_no || 'EDIT';
-    }
-    const prefix =
-      billKind === 'sale'
-        ? state.shopProfile.bill_prefix || 'KT'
-        : billKind === 'purchase'
-        ? 'KP'
-        : billKind === 'sale_return'
-        ? 'CN'
-        : billKind === 'purchase_return'
-        ? 'DN'
-        : 'BK';
-    const count =
-      billKind === 'sale'
-        ? state.sales.length + 1
-        : billKind === 'purchase'
-        ? state.purchases.length + 1
-        : billKind === 'booking'
-        ? state.bookings.length + 1
-        : state.returns.length + 1;
-    return formatBillNumber(prefix, date, count);
-  }, [billKind, date, editId, state.bookings, state.purchases, state.returns, state.sales, state.shopProfile.bill_prefix]);
 
   const totals = useMemo(
     () =>
@@ -464,16 +411,15 @@ export const NewSalePage: React.FC = () => {
     setLines((prev) =>
       prev.map((l) => {
         if (l.id !== id) return l;
-        if (patch.item_id !== undefined) {
-          if (!patch.item_id) {
-            return { ...l, item_id: '', quantity: '', rate: '', discount: '0' };
-          }
+        if (patch.item_id === '') {
+          return { ...l, item_id: '', quantity: '', rate: '', discount: '0', gst_percent: '18' };
+        }
+        if (patch.item_id) {
           const it = items.find((i) => i.id === patch.item_id);
           return {
             ...l,
             ...patch,
-            location_id: l.location_id || defaultMatCentre || locs[0]?.id || '',
-            quantity: l.quantity || '1',
+            quantity: l.quantity && Number(l.quantity) > 0 ? l.quantity : '1',
             rate: it ? String((useBuyRate ? it.purchase_price_paise : it.selling_price_paise) / 100) : l.rate,
             gst_percent: it ? String(it.gst_percent) : l.gst_percent
           };
@@ -483,13 +429,8 @@ export const NewSalePage: React.FC = () => {
     );
   };
 
-  const addLine = () => {
-    setLines((prev) => [...prev, makeBlankLine(defaultMatCentre || locs[0]?.id || '')]);
-  };
-
-  const handleMatCentreChange = (locId: string) => {
-    setDefaultMatCentre(locId);
-    setLines((prev) => prev.map((l) => ({ ...l, location_id: l.item_id ? l.location_id || locId : locId })));
+  const addRows = (count = 5) => {
+    setLines((prev) => [...prev, ...Array.from({ length: count }, () => makeBlankLine(defaultLocId))]);
   };
 
   const handleQuickAddParty = (e: React.FormEvent) => {
@@ -540,23 +481,23 @@ export const NewSalePage: React.FC = () => {
       initial_location_id: locs[0]?.id || ''
     });
     const useBuyRate = billKind === 'purchase' || billKind === 'purchase_return';
+    const newLine: DraftLine = {
+      id: generateId('line'),
+      item_id: created.id,
+      location_id: defaultLocId || locs[0]?.id || '',
+      quantity: '1',
+      rate: String((useBuyRate ? created.purchase_price_paise : created.selling_price_paise) / 100),
+      discount: '0',
+      gst_percent: String(created.gst_percent)
+    };
     setLines((prev) => {
-      const nextLine: DraftLine = {
-        id: generateId('line'),
-        item_id: created.id,
-        location_id: defaultMatCentre || locs[0]?.id || '',
-        quantity: '1',
-        rate: String((useBuyRate ? created.purchase_price_paise : created.selling_price_paise) / 100),
-        discount: '0',
-        gst_percent: String(created.gst_percent)
-      };
       const emptyIdx = prev.findIndex((l) => !l.item_id);
       if (emptyIdx >= 0) {
-        const copy = [...prev];
-        copy[emptyIdx] = nextLine;
-        return copy;
+        const next = [...prev];
+        next[emptyIdx] = newLine;
+        return next;
       }
-      return [...prev, nextLine];
+      return [...prev, newLine];
     });
     setQiName(''); setQiBuy(''); setQiSell(''); setQiStock('10'); setQiPhoto('');
     setQuickItemOpen(false);
@@ -827,287 +768,197 @@ export const NewSalePage: React.FC = () => {
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
-        {/* Classic BUSY/Tally-style Voucher Header & Spreadsheet Table */}
-        <div className="rounded-xl border-2 border-slate-400 bg-[#e6f5fa] shadow-md overflow-hidden">
-          {/* Top red/maroon Voucher Ribbon matching reference */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#c86655] px-4 py-1.5 text-white">
-            <span className="text-xs sm:text-sm font-extrabold tracking-wide uppercase">
-              {editId ? 'Modify' : 'Create'} {BILL_TABS.find((x) => x.id === billKind)?.label} Voucher
-            </span>
-            <div className="flex items-center gap-2 text-[11px] font-bold">
-              <span>{state.shopProfile.shop_name_primary}</span>
-              <span>•</span>
-              <span>{voucherNoPreview}</span>
-            </div>
-          </div>
-
-          {/* Voucher Meta Grid (Series / Date / Vch No. / Sale-Purchase Type) */}
-          <div className="px-3 py-3 sm:px-5 sm:py-3.5 space-y-2.5 border-b border-slate-300 text-xs sm:text-sm">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <div className="md:col-span-2 flex items-center gap-2">
-                <span className="text-slate-600 font-semibold w-14 shrink-0">Series</span>
-                <select
-                  value={series}
-                  onChange={(e) => setSeries(e.target.value)}
-                  className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                >
-                  <option value="Main">Main</option>
-                  <option value="GST">GST</option>
-                  <option value="Cash">Cash</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-4 flex items-center gap-2">
-                <span className="text-slate-600 font-semibold w-12 shrink-0">Date</span>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                  className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                />
-                {dateWeekday && <span className="text-blue-900 font-bold text-xs shrink-0">({dateWeekday})</span>}
-              </div>
-
-              <div className="md:col-span-3 flex items-center gap-2">
-                <span className="text-slate-600 font-semibold shrink-0">Vch No.</span>
-                <span className="h-9 flex-1 inline-flex items-center rounded border border-slate-300 bg-white/80 px-2.5 font-extrabold text-blue-950 truncate">
-                  {voucherNoPreview}
-                </span>
-              </div>
-
-              <div className="md:col-span-3 flex items-center gap-2">
-                <span className="text-slate-600 font-semibold shrink-0">Type</span>
-                <select
-                  value={voucherGstType}
-                  onChange={(e) => setVoucherGstType(e.target.value)}
-                  className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                >
-                  <option value="L/GST-18%">L/GST-18%</option>
-                  <option value="L/GST-12%">L/GST-12%</option>
-                  <option value="L/GST-5%">L/GST-5%</option>
-                  <option value="I/GST-18%">I/GST-18%</option>
-                  <option value="I/GST-12%">I/GST-12%</option>
-                  <option value="Exempt">Exempt / Cash</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Row 2: Party (with inline Cur. Bal. & GSTIN) + Mat. Centre */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
-              <div className="md:col-span-6 space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-600 font-semibold w-14 shrink-0">Party</span>
-                  <select
-                    value={partyId}
-                    onChange={(e) => handlePartyChange(e.target.value)}
-                    className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-extrabold text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-700"
-                  >
-                    {allParties.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.mobile_1})
-                      </option>
-                    ))}
-                  </select>
-                  <Button type="button" size="sm" variant="outline" className="min-h-[36px] px-2.5" onClick={() => setQuickPartyOpen(true)}>
-                    <UserPlus className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">New</span>
-                  </Button>
-                </div>
-                <div className="pl-16 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-blue-900">
-                  <span>
-                    ( Cur. Bal. : {formatINR(Math.abs(selectedPartyBalancePaise))}{' '}
-                    {selectedPartyBalancePaise >= 0 ? 'Dr' : 'Cr'} )
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    ( GSTIN/UIN :
-                    <input
-                      type="text"
-                      value={partyGst}
-                      onChange={(e) => setPartyGst(e.target.value.toUpperCase())}
-                      placeholder="Add GST No."
-                      className="w-36 bg-transparent border-b border-blue-400 px-1 text-[11px] font-mono font-bold text-blue-950 focus:outline-none focus:border-blue-900"
-                    />
-                    )
-                  </span>
-                </div>
-              </div>
-
-              <div className="md:col-span-3 flex items-center gap-2">
-                <span className="text-slate-600 font-semibold shrink-0">Mat. Centre</span>
-                <select
-                  value={defaultMatCentre}
-                  onChange={(e) => handleMatCentreChange(e.target.value)}
-                  className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                >
-                  {locs.map((l) => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
+        {/* Party + GST + Dates */}
+        <Card>
+          <CardHeader>
+            <CardTitle>{isSupplierFlow ? t('billing.supplier') : t('billing.customer')}, GST &amp; Details</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-6">
+              <Label>{isSupplierFlow ? t('billing.supplier') : t('billing.customer')} *</Label>
+              <div className="flex gap-2">
+                <Select value={partyId} onChange={(e) => handlePartyChange(e.target.value)} className="flex-1">
+                  {allParties.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.mobile_1}) [{c.party_type}]
+                    </option>
                   ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-3 flex items-center gap-2">
-                <span className="text-slate-600 font-semibold shrink-0">
-                  {billKind === 'purchase' ? 'Sup. Bill' : billKind === 'booking' ? 'Delivery' : 'Shop GST'}
-                </span>
-                {billKind === 'purchase' ? (
-                  <input
-                    value={supplierBillNo}
-                    onChange={(e) => setSupplierBillNo(e.target.value)}
-                    placeholder="e.g. GP/901"
-                    className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                  />
-                ) : billKind === 'booking' ? (
-                  <input
-                    type="date"
-                    value={deliveryDate}
-                    onChange={(e) => setDeliveryDate(e.target.value)}
-                    required
-                    className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                  />
-                ) : (
-                  <select
-                    value={shopGstUsed}
-                    onChange={(e) => setShopGstUsed(e.target.value)}
-                    className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-mono text-[11px] font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-                  >
-                    <option value={state.shopProfile.gst_number}>{state.shopProfile.gst_number || 'GST 1'}</option>
-                    {state.shopProfile.gst_number_secondary && (
-                      <option value={state.shopProfile.gst_number_secondary}>{state.shopProfile.gst_number_secondary}</option>
-                    )}
-                  </select>
-                )}
+                </Select>
+                <Button type="button" variant="outline" onClick={() => setQuickPartyOpen(true)}>
+                  <UserPlus className="h-4 w-4" />
+                  <span className="hidden sm:inline">New</span>
+                </Button>
               </div>
             </div>
 
-            {/* Extra row for Return / Booking */}
+            <div className="sm:col-span-3">
+              <Label>{t('billing.partyGst')}</Label>
+              <Input
+                value={partyGst}
+                onChange={(e) => setPartyGst(e.target.value.toUpperCase())}
+                placeholder="e.g. 24ABCPK1234F1Z5"
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <Label>{billKind === 'booking' ? t('billing.bookingDate') : t('app.date')}</Label>
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            </div>
+
+            {billKind === 'purchase' && (
+              <div className="sm:col-span-4">
+                <Label>Supplier Bill No</Label>
+                <Input value={supplierBillNo} onChange={(e) => setSupplierBillNo(e.target.value)} placeholder="e.g. GP/901" />
+              </div>
+            )}
+
             {(billKind === 'sale_return' || billKind === 'purchase_return') && (
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1">
-                <div className="md:col-span-6 flex items-center gap-2">
-                  <span className="text-slate-600 font-semibold w-14 shrink-0">Orig. Bill</span>
-                  <select
-                    value={originalBillId}
-                    onChange={(e) => handleOriginalBillSelect(e.target.value)}
-                    className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-bold text-slate-900"
-                  >
+              <>
+                <div className="sm:col-span-6">
+                  <Label>{t('billing.originalBill')} (optional – loads items)</Label>
+                  <Select value={originalBillId} onChange={(e) => handleOriginalBillSelect(e.target.value)}>
                     <option value="">-- Direct Multi-Item Return --</option>
                     {returnOrigBills.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.bill_no} – {b.party_name} ({formatINR(b.total_paise)})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
-                <div className="md:col-span-6 flex items-center gap-2">
-                  <span className="text-slate-600 font-semibold shrink-0">Reason</span>
-                  <input
-                    value={returnReason}
-                    onChange={(e) => setReturnReason(e.target.value)}
-                    required
-                    className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-semibold text-slate-900"
-                  />
+                <div className="sm:col-span-6">
+                  <Label>{t('billing.reason')}</Label>
+                  <Input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required />
                 </div>
-              </div>
+              </>
             )}
 
             {billKind === 'booking' && (
-              <div className="flex items-center gap-2 pt-1">
-                <span className="text-slate-600 font-semibold w-14 shrink-0">Address</span>
-                <input
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder="Full site / delivery address"
-                  required
-                  className="h-9 flex-1 rounded border border-slate-300 bg-white px-2 font-semibold text-slate-900"
-                />
-              </div>
+              <>
+                <div className="sm:col-span-4">
+                  <Label>{t('billing.expectedDelivery')}</Label>
+                  <Input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required />
+                </div>
+                <div className="sm:col-span-8">
+                  <Label>{t('billing.deliveryAddress')} *</Label>
+                  <Input
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    placeholder="Site / house delivery address"
+                    required
+                  />
+                </div>
+              </>
             )}
+          </CardContent>
+        </Card>
 
-            {/* Row 3: Narration */}
-            <div className="flex items-center gap-2">
-              <span className="text-slate-600 font-semibold w-14 shrink-0">Narration</span>
-              <input
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Type narration / remarks / vehicle no..."
-                className="h-8 flex-1 rounded border border-slate-300 bg-white px-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-700"
-              />
+        {/* Busy / Tally-Style Voucher Header + Full-Width Multi-Item Table */}
+        <Card className="overflow-hidden border-2 border-blue-200 bg-sky-50/40">
+          {/* Voucher Header Strip */}
+          <div className="bg-gradient-to-r from-sky-100 via-blue-50 to-sky-100 border-b border-blue-200 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span><strong className="text-slate-600">Series:</strong> <span className="font-extrabold text-blue-950">Main</span></span>
+              <span>
+                <strong className="text-slate-600">Date:</strong>{' '}
+                <span className="font-extrabold text-blue-950">{date.split('-').reverse().join('-')}</span>
+                {dayLabel && <span className="ml-1 text-blue-800 font-semibold">({dayLabel})</span>}
+              </span>
+              <span>
+                <strong className="text-slate-600">Type:</strong>{' '}
+                <span className="font-extrabold text-blue-950">{BILL_TABS.find((x) => x.id === billKind)?.label}</span>
+              </span>
+              <span>
+                <strong className="text-slate-600">Party:</strong>{' '}
+                <span className="font-extrabold text-slate-900">{selectedPartyObj?.name || 'Select'}</span>
+                <span className="ml-1.5 text-[11px] font-semibold text-blue-900">
+                  (Cur. Bal: {formatINR(Math.abs(selectedPartyBalance))} {selectedPartyBalance >= 0 ? 'Dr' : 'Cr'})
+                </span>
+                {partyGst && (
+                  <span className="ml-1.5 text-[11px] font-mono font-bold text-emerald-800">(GSTIN: {partyGst})</span>
+                )}
+              </span>
             </div>
-          </div>
 
-          {/* Crisp Voucher Item Entry Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#d7eef7] px-3 py-1.5 border-b border-slate-400">
-            <span className="text-[11px] font-bold text-slate-700">
-              Click any row to add/edit items • {computedLines.length} filled row(s)
-            </span>
-            <div className="flex gap-2">
-              <Button type="button" size="sm" variant="outline" className="min-h-[32px] text-xs bg-white" onClick={() => setQuickItemOpen(true)}>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-600">Mat. Centre:</span>
+                <Select
+                  className="min-h-[34px] h-[34px] py-0 text-xs w-32 bg-white"
+                  value={defaultLocId}
+                  onChange={(e) => {
+                    const nextLoc = e.target.value;
+                    setDefaultLocId(nextLoc);
+                    setLines((prev) => prev.map((l) => (!l.item_id ? { ...l, location_id: nextLoc } : l)));
+                  }}
+                >
+                  {locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </Select>
+              </div>
+              <Button type="button" size="sm" variant="outline" className="min-h-[34px] bg-white" onClick={() => setQuickItemOpen(true)}>
                 <PackagePlus className="h-3.5 w-3.5" />
-                + New Item
+                {t('billing.addNewItem')}
               </Button>
-              <Button type="button" size="sm" variant="amber" className="min-h-[32px] text-xs" onClick={addLine}>
+              <Button type="button" size="sm" variant="amber" className="min-h-[34px]" onClick={() => addRows(5)}>
                 <Plus className="h-3.5 w-3.5" />
-                Add Row
+                +5 Rows
               </Button>
             </div>
           </div>
 
-          {/* Spreadsheet-style Multi-Item Voucher Table */}
+          {/* Wide Spreadsheet Voucher Grid */}
           <div className="overflow-x-auto bg-white">
-            <table className="w-full min-w-[780px] border-collapse text-xs sm:text-sm">
+            <table className="w-full min-w-[920px] border-collapse text-xs sm:text-sm">
               <thead>
-                <tr className="bg-slate-100 text-slate-900 border-b-2 border-slate-400">
-                  <th className="border-r border-slate-300 px-2 py-2 text-center w-12 font-extrabold">S.N.</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-left font-extrabold">Item</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-center w-28 font-extrabold">Mat. Centre</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-right w-24 font-extrabold">Qty.</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-left w-20 font-extrabold">Unit</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-right w-20 font-extrabold">GST %</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-right w-24 font-extrabold">Disc (₹)</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-right w-28 font-extrabold">Price (Rs.)</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-right w-32 font-extrabold">Amount (Rs.)</th>
-                  <th className="px-1.5 py-2 w-10"></th>
+                <tr className="bg-slate-100 border-b-2 border-slate-300 text-slate-800 font-bold text-[11px] sm:text-xs">
+                  <th className="border-r border-slate-300 px-2 py-2 text-center w-11">S.N.</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-left min-w-[340px] w-[42%]">
+                    Item (Type to Search)
+                  </th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-left w-28">Location</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-right w-24">Qty.</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-center w-16">Unit</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-right w-28">Price (Rs.)</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-right w-24">Disc (Rs.)</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-right w-16">GST %</th>
+                  <th className="border-r border-slate-300 px-2 py-2 text-right w-32">Amount (Rs.)</th>
+                  <th className="px-1 py-2 text-center w-9"></th>
                 </tr>
               </thead>
               <tbody>
                 {lines.map((line, idx) => {
-                  const selectedIt = items.find((i) => i.id === line.item_id);
-                  const calc = lineCalcById[line.id];
-                  const isActiveRow = activeRowIdx === idx;
+                  const calc = computedLineMap.get(line.id);
+                  const it = items.find((i) => i.id === line.item_id);
+                  const isActiveRow = activeLineId === line.id;
+                  const useBuyRate = billKind === 'purchase' || billKind === 'purchase_return';
+
                   return (
                     <tr
                       key={line.id}
-                      onFocus={() => setActiveRowIdx(idx)}
-                      onClick={() => setActiveRowIdx(idx)}
-                      className={`border-b border-slate-300 h-9 transition-colors ${
-                        isActiveRow ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                      className={`border-b border-slate-300 transition-colors ${
+                        isActiveRow ? 'bg-blue-50/50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/30'
                       }`}
                     >
-                      <td className="border-r border-slate-300 px-2 text-center font-bold text-slate-700 bg-slate-50/70">
+                      <td className="border-r border-slate-300 px-1.5 py-0 text-center font-bold text-slate-700 bg-slate-50/70">
                         {idx + 1}
                       </td>
                       <td className="border-r border-slate-300 p-0">
-                        <select
+                        <SearchableItemSelect
+                          items={items}
                           value={line.item_id}
-                          onChange={(e) => updateLine(line.id, { item_id: e.target.value })}
-                          className="w-full h-9 px-2 bg-transparent font-bold text-blue-950 focus:bg-blue-50 focus:outline-none"
-                        >
-                          <option value="">-- Select Item --</option>
-                          {items.map((it) => {
-                            const stk = Object.values(it.stock_by_location).reduce((a, b) => a + b, 0);
-                            return (
-                              <option key={it.id} value={it.id}>
-                                {it.name} (Stk: {stk} {it.unit})
-                              </option>
-                            );
-                          })}
-                        </select>
+                          useBuyRate={useBuyRate}
+                          placeholder={idx === 0 ? 'Type to search & select item...' : ''}
+                          onFocusRow={() => setActiveLineId(line.id)}
+                          onSelect={(newItemId) => updateLine(line.id, { item_id: newItemId })}
+                          onClear={() => updateLine(line.id, { item_id: '' })}
+                          onRequestNewItem={() => setQuickItemOpen(true)}
+                        />
                       </td>
                       <td className="border-r border-slate-300 p-0">
                         <select
-                          value={line.location_id || defaultMatCentre}
+                          value={line.location_id || defaultLocId}
+                          onFocus={() => setActiveLineId(line.id)}
                           onChange={(e) => updateLine(line.id, { location_id: e.target.value })}
-                          className="w-full h-9 px-1.5 bg-transparent text-xs font-semibold text-slate-700 focus:bg-blue-50 focus:outline-none"
+                          className="w-full h-9 bg-transparent px-1.5 text-xs text-slate-700 focus:outline-none focus:bg-blue-50"
                         >
                           {locs.map((l) => (
                             <option key={l.id} value={l.id}>{l.name}</option>
@@ -1120,57 +971,60 @@ export const NewSalePage: React.FC = () => {
                           min="0"
                           step="0.01"
                           value={line.quantity}
+                          onFocus={() => setActiveLineId(line.id)}
                           onChange={(e) => updateLine(line.id, { quantity: e.target.value })}
-                          placeholder={line.item_id ? '1.00' : ''}
-                          className="w-full h-9 px-2 text-right font-extrabold text-blue-950 tabular-nums bg-transparent focus:bg-slate-900 focus:text-white focus:outline-none"
+                          placeholder={it ? '1' : ''}
+                          className="w-full h-9 bg-transparent px-2 text-right font-bold text-blue-950 tabular-nums focus:outline-none focus:bg-slate-900 focus:text-white"
                         />
                       </td>
-                      <td className="border-r border-slate-300 px-2 font-bold text-blue-900 uppercase text-xs whitespace-nowrap">
-                        {selectedIt ? selectedIt.unit : ''}
+                      <td className="border-r border-slate-300 px-1.5 py-0 text-center text-xs font-semibold text-blue-900 uppercase">
+                        {it?.unit || ''}
                       </td>
                       <td className="border-r border-slate-300 p-0">
                         <input
                           type="number"
-                          min="0"
-                          max="28"
-                          value={line.item_id ? line.gst_percent : ''}
-                          disabled={!line.item_id}
-                          onChange={(e) => updateLine(line.id, { gst_percent: e.target.value })}
-                          className="w-full h-9 px-2 text-right text-xs font-semibold text-slate-700 tabular-nums bg-transparent focus:bg-slate-900 focus:text-white focus:outline-none disabled:opacity-40"
-                        />
-                      </td>
-                      <td className="border-r border-slate-300 p-0">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={line.item_id ? line.discount : ''}
-                          disabled={!line.item_id}
-                          onChange={(e) => updateLine(line.id, { discount: e.target.value })}
-                          className="w-full h-9 px-2 text-right text-xs font-semibold text-slate-700 tabular-nums bg-transparent focus:bg-slate-900 focus:text-white focus:outline-none disabled:opacity-40"
-                        />
-                      </td>
-                      <td className="border-r border-slate-300 p-0">
-                        <input
-                          type="number"
-                          min="0"
                           step="0.01"
                           value={line.rate}
+                          onFocus={() => setActiveLineId(line.id)}
                           onChange={(e) => updateLine(line.id, { rate: e.target.value })}
-                          placeholder={line.item_id ? '0.00' : ''}
-                          className="w-full h-9 px-2 text-right font-extrabold text-slate-900 tabular-nums bg-transparent focus:bg-slate-900 focus:text-white focus:outline-none"
+                          className="w-full h-9 bg-transparent px-2 text-right font-bold text-slate-900 tabular-nums focus:outline-none focus:bg-slate-900 focus:text-white"
                         />
                       </td>
-                      <td className="border-r border-slate-300 px-2 text-right font-extrabold text-blue-900 tabular-nums whitespace-nowrap">
-                        {calc ? (calc.line_total_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
+                      <td className="border-r border-slate-300 p-0">
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={line.item_id ? line.discount : ''}
+                          onFocus={() => setActiveLineId(line.id)}
+                          onChange={(e) => updateLine(line.id, { discount: e.target.value })}
+                          className="w-full h-9 bg-transparent px-2 text-right text-xs text-slate-700 tabular-nums focus:outline-none focus:bg-blue-50"
+                        />
                       </td>
-                      <td className="px-1 text-center">
-                        {line.item_id && (
+                      <td className="border-r border-slate-300 p-0">
+                        <input
+                          type="number"
+                          value={line.item_id ? line.gst_percent : ''}
+                          onFocus={() => setActiveLineId(line.id)}
+                          onChange={(e) => updateLine(line.id, { gst_percent: e.target.value })}
+                          className="w-full h-9 bg-transparent px-1.5 text-right text-xs text-slate-700 tabular-nums focus:outline-none focus:bg-blue-50"
+                        />
+                      </td>
+                      <td className="border-r border-slate-300 px-2 py-0 text-right font-extrabold text-blue-950 tabular-nums">
+                        {calc ? formatINR(calc.line_total_paise, true).replace('₹', '') : ''}
+                      </td>
+                      <td className="p-0 text-center">
+                        {(line.item_id || lines.length > 10) && (
                           <button
                             type="button"
-                            onClick={() => updateLine(line.id, { item_id: '' })}
-                            className="p-1 text-red-500 hover:bg-red-50 rounded"
-                            title="Clear row"
+                            onClick={() => {
+                              if (lines.length > 1) {
+                                setLines((prev) => prev.filter((x) => x.id !== line.id));
+                              } else {
+                                updateLine(line.id, { item_id: '' });
+                              }
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-red-600"
+                            title="Clear / Remove row"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1180,41 +1034,36 @@ export const NewSalePage: React.FC = () => {
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr className="bg-sky-100/80 border-t-2 border-blue-300 font-extrabold text-xs sm:text-sm">
+                  <td colSpan={3} className="px-3 py-2 text-blue-950">
+                    {activeRowItem ? (
+                      <span>
+                        Cur. Stock ({activeRowItem.name}):{' '}
+                        {locs.map((l) => `${l.name}: ${activeRowItem.stock_by_location[l.id] || 0}`).join(' | ')}{' '}
+                        ({Object.values(activeRowItem.stock_by_location).reduce((a, b) => a + b, 0)} {activeRowItem.unit})
+                      </span>
+                    ) : (
+                      <span className="text-slate-600 font-semibold">
+                        Click any row&apos;s Item box to search &amp; add items ({computedLines.length} filled)
+                      </span>
+                    )}
+                  </td>
+                  <td className="border-l border-blue-200 px-2 py-2 text-right tabular-nums text-blue-950">
+                    {totalQty.toFixed(2)}
+                  </td>
+                  <td colSpan={4} className="px-2 py-2 text-right text-xs text-slate-600">
+                    Items Total (incl. GST):
+                  </td>
+                  <td className="border-l border-blue-200 px-2 py-2 text-right tabular-nums text-blue-950 text-sm sm:text-base">
+                    {formatINR(totals.subtotal_paise + totals.gst_total_paise, true)}
+                  </td>
+                  <td></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
-
-          {/* Live Stock & Column Totals Footer Bar (matching screenshot bottom strip) */}
-          {(() => {
-            const focusedLine = lines[activeRowIdx];
-            const focusedItem = focusedLine ? items.find((i) => i.id === focusedLine.item_id) : undefined;
-            const focusedStock = focusedItem
-              ? Object.values(focusedItem.stock_by_location).reduce((a, b) => a + b, 0)
-              : null;
-            return (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#e6f5fa] border-t-2 border-slate-400 px-4 py-2 text-xs sm:text-sm font-extrabold">
-                <span className="text-blue-900">
-                  {focusedItem
-                    ? `( Cur. Stock : ${focusedStock!.toFixed(2)} ${focusedItem.unit.toUpperCase()} )`
-                    : '( Select any item row to view live stock )'}
-                </span>
-                <div className="flex items-center gap-6 tabular-nums">
-                  <span className="text-slate-800">
-                    Total Qty: <strong className="text-blue-950">{totalQtySum.toFixed(2)}</strong>
-                  </span>
-                  <span className="text-slate-800">
-                    Items Total:{' '}
-                    <strong className="text-blue-950 text-base">
-                      {((totals.subtotal_paise + totals.gst_total_paise) / 100).toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2
-                      })}
-                    </strong>
-                  </span>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
+        </Card>
 
         {/* Payment & Summary (with Weight Charge & Wages Charge) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
