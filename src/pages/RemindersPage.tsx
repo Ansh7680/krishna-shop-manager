@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Bell, CheckCheck, MessageCircle } from 'lucide-react';
+import { AlertCircle, Bell, CheckCheck, MessageCircle, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { LanguageCode } from '@/types';
 import { formatDateDDMMYYYY, formatINR } from '@/lib/format';
@@ -9,8 +9,9 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Switch, Textar
 
 export const RemindersPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const { state, isOwner, markReminderRead, markAllRemindersRead, updateReminderTemplate, updateShopProfile } = useAppStore();
+  const { state, isOwner, markReminderRead, markAllRemindersRead, updateReminderTemplate, updateShopProfile, updateProfile, removeUser } = useAppStore();
   const [tplLang, setTplLang] = useState<LanguageCode>((i18n.language || 'en').slice(0, 2) as LanguageCode);
+  const pendingRequests = isOwner ? state.profiles.filter((p) => p.pending_approval && !p.active) : [];
 
   const handleSendWhatsApp = (r: (typeof state.reminders)[number]) => {
     const tpl = state.reminderTemplates.find((x) => x.type === r.type)?.templates[tplLang] || r.message;
@@ -61,6 +62,50 @@ export const RemindersPage: React.FC = () => {
           </Button>
         )}
       </div>
+
+      {/* Owner-Only Pending Access Approval Notifications */}
+      {isOwner && pendingRequests.length > 0 && (
+        <Card className="border-2 border-amber-400 bg-amber-50/70">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-amber-950">
+              <UserCheck className="h-5 w-5 text-amber-600" />
+              Access Approval Requests ({pendingRequests.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {pendingRequests.map((req) => (
+              <div key={req.id} className="rounded-xl border border-amber-200 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">{req.full_name} ({req.email})</p>
+                  <p className="text-xs text-slate-500">One-time access request • Phone: {req.phone || '-'}</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="emerald"
+                    onClick={() => {
+                      updateProfile(req.id, { active: true, pending_approval: false });
+                      state.reminders.filter((r) => r.reference_id === req.id && !r.read).forEach((r) => markReminderRead(r.id));
+                    }}
+                  >
+                    <ShieldCheck className="h-4 w-4" /> Approve Once
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      removeUser(req.id);
+                      state.reminders.filter((r) => r.reference_id === req.id && !r.read).forEach((r) => markReminderRead(r.id));
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Today's Reminders */}
       <Card>

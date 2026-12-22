@@ -520,12 +520,20 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const email = data.email.trim().toLowerCase();
       if (!email || !data.full_name.trim()) return { ok: false, error: 'Name and email are required.' };
       if (data.password.length < 4) return { ok: false, error: 'Password must be at least 4 characters.' };
-      if (state.profiles.some((p) => p.email.toLowerCase() === email)) {
-        return { ok: false, error: 'An account with this email already exists. Please use Login.' };
+      const existing = state.profiles.find((p) => p.email.toLowerCase() === email);
+      if (existing) {
+        if (existing.pending_approval && !existing.active) {
+          return {
+            ok: false,
+            error: 'Access request already sent once! The Owner has been notified and will approve your account.'
+          };
+        }
+        return { ok: false, error: 'Your account is already approved! Please use the Login tab.' };
       }
       const now = new Date().toISOString();
+      const userId = generateId('user');
       const newProfile: Profile = {
-        id: generateId('user'),
+        id: userId,
         email,
         full_name: data.full_name.trim(),
         phone: data.phone.trim(),
@@ -533,7 +541,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         password: data.password,
         pending_approval: true,
         language: 'en',
-        active: false, // Owner approves & enables in Users & Access
+        active: false, // Owner approves ONCE in Users & Access
         can_view_owner_contact: false,
         permissions: buildPermissions('staff'),
         allowed_item_ids: [],
@@ -541,12 +549,28 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         session_timeout_minutes: 30,
         created_at: now
       };
+      const approvalReminder = {
+        id: generateId('rem'),
+        type: 'pending_payment' as const,
+        title: `Approval Required: ${newProfile.full_name} requested access`,
+        message: `${newProfile.full_name} (${newProfile.email}${newProfile.phone ? `, ${newProfile.phone}` : ''}) requested one-time access approval.`,
+        due_date: todayIST(),
+        party_name: newProfile.full_name,
+        party_mobile: newProfile.phone || undefined,
+        reference_id: userId,
+        read: false,
+        created_at: now,
+        created_by: userId,
+        updated_at: now,
+        deleted_at: null
+      };
       setState((prev) => ({
         ...prev,
         profiles: [...prev.profiles, newProfile],
-        auditLog: appendAudit(prev, 'create', 'users', newProfile.id, `Access requested: ${newProfile.email}`)
+        reminders: [approvalReminder, ...prev.reminders],
+        auditLog: appendAudit(prev, 'create', 'users', newProfile.id, `One-time access requested: ${newProfile.email}`)
       }));
-      notify('Request sent! Owner will approve your access in Users & Access.', 'info');
+      notify('One-time request sent! Owner has been notified for approval.', 'info');
       return { ok: true };
     },
     [appendAudit, notify, state.profiles]

@@ -50,7 +50,7 @@ export const LoginPage: React.FC = () => {
           setError(res.error || 'Could not submit request');
           return;
         }
-        setInfo('Account request sent! Ask the Owner to approve your access & password in Users & Access.');
+        setInfo('One-time access request sent! The Owner has received an approval notification. Once approved once, you can always log in directly.');
         setFullName(''); setPhone(''); setPassword('');
         setMode('login');
         return;

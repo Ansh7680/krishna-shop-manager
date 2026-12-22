@@ -44,7 +44,7 @@ import { ModuleKey } from '@/types';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { OfflineIndicator } from './OfflineIndicator';
 import { NotificationBell } from './NotificationBell';
-import { ToastBanner } from '@/components/ui';
+import { ToastBanner, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -93,8 +93,26 @@ const NAV_ITEMS: NavItem[] = [
 export const AppShell: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { state, currentUser, isOwner, hasPermission, canViewOwnerContact, logout, toast, clearToast } = useAppStore();
+  const { state, currentUser, isOwner, hasPermission, canViewOwnerContact, logout, toast, clearToast, updateProfile, removeUser, markReminderRead } = useAppStore();
   const [moreOpen, setMoreOpen] = useState(false);
+
+  const pendingAccessRequests = isOwner
+    ? state.profiles.filter((p) => p.pending_approval && !p.active)
+    : [];
+
+  const handleQuickApprove = (userId: string) => {
+    updateProfile(userId, { active: true, pending_approval: false });
+    state.reminders
+      .filter((r) => r.reference_id === userId && !r.read)
+      .forEach((r) => markReminderRead(r.id));
+  };
+
+  const handleQuickReject = (userId: string) => {
+    removeUser(userId);
+    state.reminders
+      .filter((r) => r.reference_id === userId && !r.read)
+      .forEach((r) => markReminderRead(r.id));
+  };
 
   const visibleItems = NAV_ITEMS.filter((item) => {
     if (item.to === '/settings') return true;
@@ -210,6 +228,42 @@ export const AppShell: React.FC = () => {
 
         {/* Page Content */}
         <main className="flex-1 px-3 py-4 sm:px-6 sm:py-5 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+          {/* Owner-Only Live Approval Notification Banner */}
+          {isOwner && pendingAccessRequests.length > 0 && (
+            <div className="mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5 shadow-sm no-print space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-amber-950 font-extrabold text-sm">
+                  <Bell className="h-5 w-5 text-amber-600 animate-bounce" />
+                  <span>
+                    {pendingAccessRequests.length} New One-Time Access Request{pendingAccessRequests.length > 1 ? 's' : ''} Waiting for Owner Approval
+                  </span>
+                </div>
+                <Button size="sm" variant="outline" className="bg-white" onClick={() => navigate('/users')}>
+                  Review in Users &amp; Access
+                </Button>
+              </div>
+              <div className="space-y-1.5">
+                {pendingAccessRequests.map((req) => (
+                  <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs">
+                    <div>
+                      <span className="font-bold text-slate-900">{req.full_name}</span>
+                      <span className="mx-1.5 text-slate-400">•</span>
+                      <span className="text-slate-600">{req.email}</span>
+                      {req.phone && <span className="ml-1.5 text-slate-500">({req.phone})</span>}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <Button size="sm" variant="emerald" className="min-h-[34px]" onClick={() => handleQuickApprove(req.id)}>
+                        Approve Once
+                      </Button>
+                      <Button size="sm" variant="destructive" className="min-h-[34px]" onClick={() => handleQuickReject(req.id)}>
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <Outlet />
         </main>
 
