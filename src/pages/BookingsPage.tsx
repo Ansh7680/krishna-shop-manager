@@ -9,6 +9,7 @@ import { generateId } from '@/lib/utils';
 import { Badge, Button, Card, CardContent, Input, Label, Modal, Select, Textarea } from '@/components/ui';
 import { PaymentLinkModal } from '@/components/billing/PaymentLinkModal';
 import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
+import { SearchablePartySelect } from '@/components/billing/SearchablePartySelect';
 
 export const BookingsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -170,9 +171,16 @@ export const BookingsPage: React.FC = () => {
         <form onSubmit={handleSave} className="space-y-3">
           <div>
             <Label>{t('billing.customer')}</Label>
-            <Select value={partyId} onChange={(e) => { setPartyId(e.target.value); const p = state.parties.find((x) => x.id === e.target.value); if (p) { setMobile(p.mobile_1); setAddress(p.address || ''); } }}>
-              {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
+            <SearchablePartySelect
+              parties={customers}
+              value={partyId}
+              placeholder="Search customer by name, mobile or GST..."
+              onSelect={(id) => {
+                setPartyId(id);
+                const p = state.parties.find((x) => x.id === id);
+                if (p) { setMobile(p.mobile_1); setAddress(p.address || ''); }
+              }}
+            />
             {customers.length === 0 && <Input className="mt-2" placeholder="Customer name" value={newCustomerName} onChange={(e) => setNewCustomerName(e.target.value)} />}
           </div>
           <div><Label>Mobile</Label><Input value={mobile} onChange={(e) => setMobile(e.target.value)} required /></div>

@@ -9,6 +9,7 @@ import { generateId } from '@/lib/utils';
 import { Badge, Button, Card, CardContent, Input, Label, Modal, Select } from '@/components/ui';
 import { DeleteConfirmModal } from '@/components/billing/DeleteConfirmModal';
 import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
+import { SearchablePartySelect } from '@/components/billing/SearchablePartySelect';
 
 export const PurchasesPage: React.FC = () => {
   const { t } = useTranslation();
@@ -147,9 +148,12 @@ export const PurchasesPage: React.FC = () => {
           </div>
           <div>
             <Label>{t('billing.supplier')}</Label>
-            <Select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </Select>
+            <SearchablePartySelect
+              parties={suppliers}
+              value={partyId}
+              placeholder="Search supplier by name, mobile or GST..."
+              onSelect={(id) => setPartyId(id)}
+            />
             {suppliers.length === 0 && <Input className="mt-2" placeholder="Or enter supplier name" value={newSupplierName} onChange={(e) => setNewSupplierName(e.target.value)} />}
           </div>
           <div>

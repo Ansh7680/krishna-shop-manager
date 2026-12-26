@@ -42,6 +42,7 @@ import {
 } from '@/components/ui';
 import { InvoiceDocument } from '@/components/billing/InvoiceDocument';
 import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
+import { SearchablePartySelect } from '@/components/billing/SearchablePartySelect';
 
 export type BillKind = 'sale' | 'purchase' | 'sale_return' | 'purchase_return' | 'booking';
 
@@ -875,13 +876,14 @@ export const NewSalePage: React.FC = () => {
             <div className="sm:col-span-6">
               <Label>{isSupplierFlow ? t('billing.supplier') : t('billing.customer')} *</Label>
               <div className="flex gap-2">
-                <Select value={partyId} onChange={(e) => handlePartyChange(e.target.value)} className="flex-1">
-                  {allParties.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.mobile_1}) [{c.party_type}]
-                    </option>
-                  ))}
-                </Select>
+                <SearchablePartySelect
+                  parties={allParties}
+                  value={partyId}
+                  placeholder={`Search ${isSupplierFlow ? 'supplier' : 'customer'} by name, mobile or GST...`}
+                  addNewLabel={`+ Add New ${isSupplierFlow ? 'Supplier' : 'Customer'}`}
+                  onSelect={(newId) => handlePartyChange(newId)}
+                  onRequestNewParty={() => setQuickPartyOpen(true)}
+                />
                 <Button type="button" variant="outline" onClick={() => setQuickPartyOpen(true)}>
                   <UserPlus className="h-4 w-4" />
                   <span className="hidden sm:inline">New</span>
