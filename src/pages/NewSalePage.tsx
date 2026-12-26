@@ -433,6 +433,16 @@ export const NewSalePage: React.FC = () => {
 
   const paidPaise = Math.min(totals.total_paise, cashPaise + onlinePaise);
   const balancePaise = Math.max(0, totals.total_paise - paidPaise);
+  const effectivePaymentMode = billKind === 'booking' ? bookingMode : paymentMode;
+  const isCashOnly =
+    (billKind === 'sale' || billKind === 'purchase' || billKind === 'booking') &&
+    effectivePaymentMode === 'cash';
+  const qrPayablePaise =
+    effectivePaymentMode === 'split' && onlinePaise > 0
+      ? onlinePaise
+      : balancePaise > 0
+      ? balancePaise
+      : totals.total_paise;
 
   const updateLine = (id: string, patch: Partial<DraftLine>) => {
     const useBuyRate = billKind === 'purchase' || billKind === 'purchase_return';
@@ -552,7 +562,7 @@ export const NewSalePage: React.FC = () => {
     const activeQr = selectedQrId === '__none__' || selectedQrId === '__auto_upi__'
       ? undefined
       : savedQrs.find((q) => q.id === selectedQrId);
-    const qrFields = selectedQrId === '__none__'
+    const qrFields = isCashOnly || selectedQrId === '__none__'
       ? { qr_code_id: undefined, qr_label: undefined, qr_upi_id: undefined, qr_image_url: undefined }
       : {
           qr_code_id: activeQr?.id,
@@ -1282,60 +1292,71 @@ export const NewSalePage: React.FC = () => {
                 <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery note, vehicle no, remarks..." />
               </div>
 
-              {/* Auto Amount-Locked Payment QR Code */}
-              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label className="mb-0 flex items-center gap-1.5 text-blue-950">
-                    <QrCode className="h-4 w-4" /> Auto Payment QR Code (Amount Locked)
-                  </Label>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAddQrOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" /> Add QR
-                  </Button>
+              {/* Auto Amount-Locked Payment QR Code (auto-hidden when Cash is selected) */}
+              {isCashOnly ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs font-semibold text-emerald-900 flex items-center gap-2">
+                  <QrCode className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <span>Cash mode selected — payment QR code is automatically removed from this bill.</span>
                 </div>
-                <Select value={selectedQrId} onChange={(e) => setSelectedQrId(e.target.value)}>
-                  {state.shopProfile.upi_id && (
-                    <option value="__auto_upi__">Auto QR – Shop UPI ({state.shopProfile.upi_id})</option>
-                  )}
-                  {savedQrs.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.label} {q.upi_id ? `(${q.upi_id})` : '(Image QR)'}
-                    </option>
-                  ))}
-                  <option value="__none__">No QR Code on Bill</option>
-                </Select>
-                {(() => {
-                  if (selectedQrId === '__none__') return null;
-                  const activeQr = selectedQrId === '__auto_upi__' ? undefined : savedQrs.find((q) => q.id === selectedQrId);
-                  const upiId = activeQr?.upi_id || state.shopProfile.upi_id || '';
-                  const imgUrl = activeQr?.image_url || '';
-                  const qrAmount = Math.max(0, balancePaise > 0 ? balancePaise : totals.total_paise);
-                  if (!upiId && !imgUrl) {
+              ) : (
+                <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="mb-0 flex items-center gap-1.5 text-blue-950">
+                      <QrCode className="h-4 w-4" /> Auto Payment QR Code (Amount Locked)
+                    </Label>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setAddQrOpen(true)}>
+                      <Plus className="h-3.5 w-3.5" /> Add QR
+                    </Button>
+                  </div>
+                  <Select value={selectedQrId} onChange={(e) => setSelectedQrId(e.target.value)}>
+                    {state.shopProfile.upi_id && (
+                      <option value="__auto_upi__">Auto QR – Shop UPI ({state.shopProfile.upi_id})</option>
+                    )}
+                    {savedQrs.map((q) => (
+                      <option key={q.id} value={q.id}>
+                        {q.label} {q.upi_id ? `(${q.upi_id})` : '(Image QR)'}
+                      </option>
+                    ))}
+                    <option value="__none__">No QR Code on Bill</option>
+                  </Select>
+                  {(() => {
+                    if (selectedQrId === '__none__') return null;
+                    const activeQr = selectedQrId === '__auto_upi__' ? undefined : savedQrs.find((q) => q.id === selectedQrId);
+                    const upiId = activeQr?.upi_id || state.shopProfile.upi_id || '';
+                    const imgUrl = activeQr?.image_url || '';
+                    const qrAmount = Math.max(0, qrPayablePaise);
+                    if (!upiId && !imgUrl) {
+                      return (
+                        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                          Save your UPI ID once in <strong>Shop Profile</strong> (or click <strong>+ Add QR</strong>) to auto-generate a payment QR with exact bill amount on every bill.
+                        </p>
+                      );
+                    }
                     return (
-                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                        Save your UPI ID once in <strong>Shop Profile</strong> (or click <strong>+ Add QR</strong>) to auto-generate a payment QR with exact bill amount on every bill.
-                      </p>
-                    );
-                  }
-                  return (
-                    <div className="flex items-center gap-3 bg-white border border-blue-200 rounded-lg p-2.5">
-                      {imgUrl ? (
-                        <img src={imgUrl} alt={activeQr?.label || 'Payment QR'} className="h-20 w-20 object-contain border border-slate-100 rounded" />
-                      ) : (
-                        <QRCodeSVG
-                          value={`upi://pay?pa=${upiId}&pn=${encodeURIComponent(shopNameUsed)}&am=${(qrAmount / 100).toFixed(2)}&cu=INR`}
-                          size={80}
-                        />
-                      )}
-                      <div className="text-xs space-y-0.5">
-                        <p className="font-bold text-slate-900">{activeQr?.label || `${shopNameUsed} Auto UPI QR`}</p>
-                        {upiId && <p className="font-mono text-slate-600">{upiId}</p>}
-                        <p className="font-extrabold text-blue-900">Auto-generated for {formatINR(qrAmount)}</p>
-                        <p className="text-[10px] text-slate-500">Customer scans &amp; pays exact amount directly</p>
+                      <div className="flex items-center gap-3 bg-white border border-blue-200 rounded-lg p-2.5">
+                        {imgUrl ? (
+                          <img src={imgUrl} alt={activeQr?.label || 'Payment QR'} className="h-20 w-20 object-contain border border-slate-100 rounded" />
+                        ) : (
+                          <QRCodeSVG
+                            value={`upi://pay?pa=${upiId}&pn=${encodeURIComponent(shopNameUsed)}&am=${(qrAmount / 100).toFixed(2)}&cu=INR`}
+                            size={80}
+                          />
+                        )}
+                        <div className="text-xs space-y-0.5">
+                          <p className="font-bold text-slate-900">{activeQr?.label || `${shopNameUsed} Auto UPI QR`}</p>
+                          {upiId && <p className="font-mono text-slate-600">{upiId}</p>}
+                          <p className="font-extrabold text-blue-900">
+                            {effectivePaymentMode === 'split' && onlinePaise > 0
+                              ? `Online share: ${formatINR(qrAmount)}`
+                              : `Auto-generated for ${formatINR(qrAmount)}`}
+                          </p>
+                          <p className="text-[10px] text-slate-500">Customer scans &amp; pays exact amount directly</p>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })()}
-              </div>
+                    );
+                  })()}
+                </div>
+              )}
             </CardContent>
           </Card>
 

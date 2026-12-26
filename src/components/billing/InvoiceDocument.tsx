@@ -16,9 +16,15 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
 
   const headerPrimary = sale.shop_name_used || shop.shop_name_primary;
   const headerShowSecondary = !sale.shop_name_used;
-  const qrAmountPaise = sale.balance_paise > 0 ? sale.balance_paise : sale.total_paise;
-  const activeUpiId = sale.qr_upi_id || shop.upi_id;
-  const activeQrImage = sale.qr_image_url || '';
+  const isCashOnly = sale.payment_mode === 'cash';
+  const qrAmountPaise =
+    sale.balance_paise > 0
+      ? sale.balance_paise
+      : sale.payment_mode === 'split' && sale.online_amount_paise > 0
+      ? sale.online_amount_paise
+      : sale.total_paise;
+  const activeUpiId = isCashOnly ? '' : (sale.qr_upi_id || shop.upi_id);
+  const activeQrImage = isCashOnly ? '' : (sale.qr_image_url || '');
   const upiUrl = activeUpiId
     ? buildUpiUrl({
         upiId: activeUpiId,
@@ -226,8 +232,8 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                 </div>
               </div>
 
-              {/* Selected Payment QR Code (uploaded QR image or generated UPI QR) */}
-              {(activeQrImage || (activeUpiId && upiUrl)) && (
+              {/* Selected Payment QR Code (hidden automatically for Cash bills) */}
+              {!isCashOnly && (activeQrImage || (activeUpiId && upiUrl)) && (
                 <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50/50 p-2.5">
                   <div className="bg-white p-1.5 rounded border border-slate-200 shrink-0">
                     {activeQrImage ? (
