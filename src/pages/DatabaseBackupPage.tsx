@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Database, Download, ExternalLink, FileSpreadsheet, ShieldCheck } from 'lucide-react';
+import { Database, Download, ExternalLink, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { SUPABASE_DASHBOARD_URL } from '@/lib/supabase';
 import { exportJsonBackup, exportToExcel, formatDateCol, formatMoneyCol } from '@/lib/export';
@@ -9,7 +9,7 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@/compo
 
 export const DatabaseBackupPage: React.FC = () => {
   const { t } = useTranslation();
-  const { state, isOwner, isSupabaseLive, logBackup } = useAppStore();
+  const { state, isOwner, isSupabaseLive, cloudSyncStatus, lastCloudSyncedAt, syncPendingQueue, logBackup } = useAppStore();
 
   if (!isOwner) {
     return <Card><CardContent className="p-8 text-center text-sm font-semibold text-red-700">Owner access only.</CardContent></Card>;
@@ -65,9 +65,27 @@ export const DatabaseBackupPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-slate-600">Mode:</span>
               <Badge variant={isSupabaseLive ? 'success' : 'warning'}>
-                {isSupabaseLive ? 'Connected to Supabase' : 'Local Demo Storage'}
+                {isSupabaseLive ? 'Connected to Supabase Cloud' : 'Local Demo Storage'}
               </Badge>
             </div>
+            {isSupabaseLive && (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">Cloud Sync:</span>
+                  <Badge variant={cloudSyncStatus === 'synced' ? 'success' : cloudSyncStatus === 'error' ? 'danger' : 'warning'}>
+                    {cloudSyncStatus.toUpperCase()}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">Last Synced:</span>
+                  <span className="font-semibold">{lastCloudSyncedAt ? formatDateTimeIST(lastCloudSyncedAt) : 'Syncing...'}</span>
+                </div>
+                <Button variant="amber" className="w-full" onClick={syncPendingQueue}>
+                  <RefreshCw className="h-4 w-4" />
+                  Sync Now with Supabase Cloud
+                </Button>
+              </>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-slate-600">{t('safety.lastBackup')}:</span>
               <span className="font-semibold">{lastBackup ? formatDateTimeIST(lastBackup.created_at) : 'Never'}</span>

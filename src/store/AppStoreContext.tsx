@@ -54,6 +54,12 @@ import {
 import { calculateBillTotals, formatBillNumber, formatINR, todayIST } from '@/lib/format';
 import { generateId, simpleHash } from '@/lib/utils';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  CloudSyncStatus,
+  pullCloudState,
+  pushCloudState,
+  subscribeToCloudState
+} from '@/lib/cloudSync';
 
 export type SoftDeleteTable =
   | 'items'
@@ -82,6 +88,8 @@ interface AppContextValue {
   currentUser: Profile | null;
   isOnline: boolean;
   isSupabaseLive: boolean;
+  cloudSyncStatus: CloudSyncStatus;
+  lastCloudSyncedAt: string | null;
   pendingSyncQueue: OfflineQueueItem[];
   toast: ToastState | null;
   clearToast: () => void;
@@ -331,8 +339,18 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [currentUserId, setCurrentUserId] = useState<string | null>(() => loadSavedUserId() || 'user-owner-1');
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [pendingSyncQueue, setPendingSyncQueue] = useState<OfflineQueueItem[]>(() => loadOfflineQueue());
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(
+    isSupabaseConfigured ? 'connecting' : 'local'
+  );
+  const [lastCloudSyncedAt, setLastCloudSyncedAt] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const idleTimerRef = useRef<number | null>(null);
+  const cloudVersionRef = useRef<number>(1);
+  const cloudReadyRef = useRef<boolean>(false);
+  const skipNextPushRef = useRef<boolean>(false);
+  const pushTimerRef = useRef<number | null>(null);
+  const latestStateRef = useRef<AppState>(state);
+  latestStateRef.current = state;
 
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, tone });
@@ -344,10 +362,103 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Persist state on change
+  // Persist state on change (local immediately + Supabase Cloud debounced)
   useEffect(() => {
     savePersistedState(state);
-  }, [state]);
+    if (!isSupabaseConfigured || !supabase || !cloudReadyRef.current) return;
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+    if (!isOnline) {
+      setCloudSyncStatus('offline');
+      return;
+    }
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    setCloudSyncStatus('syncing');
+    pushTimerRef.current = window.setTimeout(() => {
+      const nextVersion = cloudVersionRef.current + 1;
+      pushCloudState(state, currentUserId || 'shop', nextVersion)
+        .then((res) => {
+          if (res) {
+            cloudVersionRef.current = res.version;
+            setLastCloudSyncedAt(res.updated_at);
+          }
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          setCloudSyncStatus('error');
+        });
+    }, 800);
+    return () => {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    };
+  }, [state, isOnline, currentUserId]);
+
+  // Initial pull from Supabase Cloud + Realtime live sync across devices
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+    const seed = createSeedState();
+
+    const mergeLoadedState = (remote: Partial<AppState>): AppState => ({
+      ...seed,
+      ...remote,
+      transports: Array.isArray(remote.transports) ? remote.transports : seed.transports,
+      shopProfile: {
+        ...seed.shopProfile,
+        ...(remote.shopProfile || {}),
+        qr_codes: Array.isArray(remote.shopProfile?.qr_codes) && remote.shopProfile.qr_codes.length > 0
+          ? remote.shopProfile.qr_codes
+          : seed.shopProfile.qr_codes
+      }
+    });
+
+    (async () => {
+      try {
+        setCloudSyncStatus('connecting');
+        const snap = await pullCloudState<Partial<AppState>>();
+        if (!active) return;
+        if (snap && snap.state_data && Object.keys(snap.state_data).length > 0) {
+          cloudVersionRef.current = snap.version || 1;
+          setLastCloudSyncedAt(snap.updated_at);
+          skipNextPushRef.current = true;
+          setState(mergeLoadedState(snap.state_data));
+          setCloudSyncStatus('synced');
+        } else {
+          // First time: seed Supabase Cloud with current local/default shop state
+          const pushed = await pushCloudState(latestStateRef.current, 'initial-seed', 1);
+          if (!active) return;
+          if (pushed) {
+            cloudVersionRef.current = pushed.version;
+            setLastCloudSyncedAt(pushed.updated_at);
+          }
+          setCloudSyncStatus('synced');
+        }
+        cloudReadyRef.current = true;
+      } catch {
+        if (!active) return;
+        cloudReadyRef.current = true;
+        setCloudSyncStatus(isOnline ? 'error' : 'offline');
+      }
+    })();
+
+    const unsubscribe = subscribeToCloudState<Partial<AppState>>((snap) => {
+      if (!active) return;
+      if ((snap.version || 0) <= cloudVersionRef.current) return;
+      cloudVersionRef.current = snap.version;
+      setLastCloudSyncedAt(snap.updated_at);
+      skipNextPushRef.current = true;
+      setState(mergeLoadedState(snap.state_data));
+      setCloudSyncStatus('synced');
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     saveOfflineQueue(pendingSyncQueue);
@@ -500,12 +611,17 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const loginWithCredentials = useCallback(
     async (email: string, password: string) => {
       if (isSupabaseConfigured && supabase) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) return { ok: false, error: error.message };
-        const matched = state.profiles.find((p) => p.email.toLowerCase() === email.toLowerCase());
-        if (matched) loginAsUser(matched.id);
-        else if (data.user) loginAsUser(state.profiles[0].id);
-        return { ok: true };
+        try {
+          const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+          if (!error && data.user) {
+            const matched = state.profiles.find((p) => p.email.toLowerCase() === email.toLowerCase());
+            if (matched) loginAsUser(matched.id);
+            else loginAsUser(state.profiles[0].id);
+            return { ok: true };
+          }
+        } catch {
+          // fall through to approved shop profile password check
+        }
       }
       const user = state.profiles.find((p) => p.email.toLowerCase() === email.trim().toLowerCase());
       if (!user) return { ok: false, error: 'Account not found. Please Sign Up / Request Access first.' };
@@ -2775,9 +2891,28 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       notify('Still offline. Connect to internet to sync.', 'error');
       return;
     }
+    if (isSupabaseConfigured && supabase) {
+      setCloudSyncStatus('syncing');
+      const nextVersion = cloudVersionRef.current + 1;
+      pushCloudState(latestStateRef.current, currentUserId || 'shop', nextVersion)
+        .then((res) => {
+          if (res) {
+            cloudVersionRef.current = res.version;
+            setLastCloudSyncedAt(res.updated_at);
+          }
+          setCloudSyncStatus('synced');
+          setPendingSyncQueue([]);
+          notify('Synced to Supabase Cloud!');
+        })
+        .catch(() => {
+          setCloudSyncStatus('error');
+          notify('Cloud sync failed. Will retry automatically.', 'error');
+        });
+      return;
+    }
     setPendingSyncQueue([]);
     notify('All pending changes synced!');
-  }, [isOnline, notify]);
+  }, [isOnline, notify, currentUserId]);
 
   const resetDemoData = useCallback(() => {
     clearPersistedState();
@@ -2867,6 +3002,8 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     currentUser,
     isOnline,
     isSupabaseLive: isSupabaseConfigured,
+    cloudSyncStatus,
+    lastCloudSyncedAt,
     pendingSyncQueue,
     toast,
     clearToast: () => setToast(null),
