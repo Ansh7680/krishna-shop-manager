@@ -4,6 +4,7 @@ import { ArrowLeftRight } from 'lucide-react';
 import { useAppStore } from '@/store/AppStoreContext';
 import { formatDateDDMMYYYY, todayIST } from '@/lib/format';
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Select } from '@/components/ui';
+import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
 
 export const StockTransferPage: React.FC = () => {
   const { t } = useTranslation();
@@ -45,9 +46,15 @@ export const StockTransferPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div className="sm:col-span-2 lg:col-span-1">
               <Label>{t('billing.item')}</Label>
-              <Select value={itemId} onChange={(e) => setItemId(e.target.value)}>
-                {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-              </Select>
+              <div className="rounded-lg border border-slate-300 bg-white min-h-[44px] flex items-center">
+                <SearchableItemSelect
+                  items={items}
+                  value={itemId}
+                  placeholder="Search item by name, SKU or HSN..."
+                  onSelect={(id) => setItemId(id)}
+                  onClear={() => setItemId('')}
+                />
+              </div>
             </div>
             <div>
               <Label>{t('inventory.fromLocation')}</Label>

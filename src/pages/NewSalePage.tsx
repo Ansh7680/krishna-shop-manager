@@ -946,7 +946,7 @@ export const NewSalePage: React.FC = () => {
                           items={items}
                           value={line.item_id}
                           useBuyRate={useBuyRate}
-                          placeholder={idx === 0 ? 'Type to search & select item...' : ''}
+                          placeholder={idx === 0 ? 'Search item name / SKU / HSN...' : 'Search item...'}
                           onFocusRow={() => setActiveLineId(line.id)}
                           onSelect={(newItemId) => updateLine(line.id, { item_id: newItemId })}
                           onClear={() => updateLine(line.id, { item_id: '' })}

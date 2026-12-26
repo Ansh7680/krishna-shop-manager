@@ -8,6 +8,7 @@ import { calculateBillLine, calculateBillTotals, formatDateDDMMYYYY, formatINR, 
 import { generateId } from '@/lib/utils';
 import { Badge, Button, Card, CardContent, Input, Label, Modal, Select } from '@/components/ui';
 import { DeleteConfirmModal } from '@/components/billing/DeleteConfirmModal';
+import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
 
 export const PurchasesPage: React.FC = () => {
   const { t } = useTranslation();
@@ -134,9 +135,20 @@ export const PurchasesPage: React.FC = () => {
           </div>
           <div>
             <Label>{t('billing.item')}</Label>
-            <Select value={itemId} onChange={(e) => { setItemId(e.target.value); const it = items.find((i) => i.id === e.target.value); if (it) setRate(String(it.purchase_price_paise / 100)); }}>
-              {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-            </Select>
+            <div className="rounded-lg border border-slate-300 bg-white min-h-[44px] flex items-center">
+              <SearchableItemSelect
+                items={items}
+                value={itemId}
+                useBuyRate
+                placeholder="Search item by name, SKU or HSN..."
+                onSelect={(id) => {
+                  setItemId(id);
+                  const it = items.find((i) => i.id === id);
+                  if (it) setRate(String(it.purchase_price_paise / 100));
+                }}
+                onClear={() => setItemId('')}
+              />
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div><Label>Location</Label><Select value={locId} onChange={(e) => setLocId(e.target.value)}>{locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PackagePlus, Search, X } from 'lucide-react';
+import { ChevronDown, PackagePlus, Search, X } from 'lucide-react';
 import { Item } from '@/types';
 import { formatINR } from '@/lib/format';
 
@@ -19,7 +19,7 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
   items,
   value,
   useBuyRate = false,
-  placeholder = 'Type to search item name / SKU / HSN...',
+  placeholder = 'Search & select item...',
   onSelect,
   onClear,
   onFocusRow,
@@ -32,6 +32,7 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
   const [rect, setRect] = useState<{ top: number; left: number; width: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropdownSearchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
@@ -46,7 +47,7 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
     setRect({
       top: r.bottom + window.scrollY,
       left: r.left + window.scrollX,
-      width: Math.max(r.width, 320)
+      width: Math.max(r.width, 340)
     });
   };
 
@@ -76,7 +77,7 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q || (selectedItem && query === selectedItem.name)) return items.slice(0, 40);
+    if (!q || (selectedItem && query === selectedItem.name)) return items.slice(0, 60);
     return items
       .filter(
         (it) =>
@@ -84,7 +85,7 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
           it.sku.toLowerCase().includes(q) ||
           it.hsn_code.toLowerCase().includes(q)
       )
-      .slice(0, 40);
+      .slice(0, 60);
   }, [items, query, selectedItem]);
 
   useEffect(() => {
@@ -141,19 +142,33 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
         onKeyDown={handleKeyDown}
         className="w-full h-9 bg-transparent px-2 text-xs sm:text-sm font-semibold text-blue-950 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
       />
-      {(query || value) && (
+      {(query || value) ? (
         <button
           type="button"
           onClick={() => {
             setQuery('');
             onClear?.();
-            inputRef.current?.focus();
             setOpen(true);
+            setTimeout(() => (dropdownSearchRef.current || inputRef.current)?.focus(), 10);
           }}
-          className="p-1 mr-1 text-slate-400 hover:text-red-600 rounded"
+          className="p-1 mr-0.5 text-slate-400 hover:text-red-600 rounded"
           aria-label="Clear item"
         >
           <X className="h-3.5 w-3.5" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            onFocusRow?.();
+            updatePosition();
+            setOpen((v) => !v);
+            setTimeout(() => dropdownSearchRef.current?.focus(), 20);
+          }}
+          className="p-1 mr-0.5 text-slate-400 hover:text-blue-900 rounded"
+          aria-label="Open item search"
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
         </button>
       )}
 
@@ -167,41 +182,73 @@ export const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
               top: rect.top + 2,
               left: rect.left,
               width: Math.min(rect.width, window.innerWidth - 16),
-              zIndex: 80
+              zIndex: 90
             }}
-            className="max-h-72 overflow-y-auto rounded-lg border border-blue-300 bg-white shadow-2xl"
+            className="rounded-lg border-2 border-blue-400 bg-white shadow-2xl overflow-hidden"
           >
-            {filtered.length === 0 ? (
-              <div className="p-3 text-xs text-slate-500 text-center">No matching item found for &ldquo;{query}&rdquo;</div>
-            ) : (
-              filtered.map((it, idx) => {
-                const stk = Object.values(it.stock_by_location).reduce((a, b) => a + b, 0);
-                const price = useBuyRate ? it.purchase_price_paise : it.selling_price_paise;
-                return (
-                  <button
-                    key={it.id}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      pick(it);
-                    }}
-                    className={`w-full px-3 py-2 text-left border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 transition-colors ${
-                      idx === activeIdx ? 'bg-blue-900 text-white' : 'hover:bg-blue-50 text-slate-900'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold truncate">{it.name}</p>
-                      <p className={`text-[11px] truncate ${idx === activeIdx ? 'text-blue-100' : 'text-slate-500'}`}>
-                        SKU: {it.sku || '-'} • HSN: {it.hsn_code || '-'} • GST {it.gst_percent}% • Stock: <strong>{stk} {it.unit}</strong>
-                      </p>
-                    </div>
-                    <span className={`text-xs font-extrabold tabular-nums shrink-0 ${idx === activeIdx ? 'text-amber-300' : 'text-blue-950'}`}>
-                      {formatINR(price)}/{it.unit}
-                    </span>
-                  </button>
-                );
-              })
-            )}
+            {/* Dedicated Search Bar inside Dropdown */}
+            <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-2.5 py-2">
+              <Search className="h-4 w-4 text-blue-700 shrink-0" />
+              <input
+                ref={dropdownSearchRef}
+                type="text"
+                value={query}
+                placeholder="Search item by name, SKU or HSN..."
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={handleKeyDown}
+                className="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setQuery('');
+                    dropdownSearchRef.current?.focus();
+                  }}
+                  className="text-slate-400 hover:text-red-600 p-1"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Matching Results */}
+            <div className="max-h-64 overflow-y-auto">
+              {filtered.length === 0 ? (
+                <div className="p-3 text-xs text-slate-500 text-center">No matching item found for &ldquo;{query}&rdquo;</div>
+              ) : (
+                filtered.map((it, idx) => {
+                  const stk = Object.values(it.stock_by_location).reduce((a, b) => a + b, 0);
+                  const price = useBuyRate ? it.purchase_price_paise : it.selling_price_paise;
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        pick(it);
+                      }}
+                      className={`w-full px-3 py-2 text-left border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 transition-colors ${
+                        idx === activeIdx ? 'bg-blue-900 text-white' : 'hover:bg-blue-50 text-slate-900'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold truncate">{it.name}</p>
+                        <p className={`text-[11px] truncate ${idx === activeIdx ? 'text-blue-100' : 'text-slate-500'}`}>
+                          SKU: {it.sku || '-'} • HSN: {it.hsn_code || '-'} • GST {it.gst_percent}% • Stock: <strong>{stk} {it.unit}</strong>
+                        </p>
+                      </div>
+                      <span className={`text-xs font-extrabold tabular-nums shrink-0 ${idx === activeIdx ? 'text-amber-300' : 'text-blue-950'}`}>
+                        {formatINR(price)}/{it.unit}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
             {onRequestNewItem && (
               <button
                 type="button"

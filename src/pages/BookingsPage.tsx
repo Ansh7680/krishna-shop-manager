@@ -8,6 +8,7 @@ import { calculateBillLine, formatDateDDMMYYYY, formatINR, rupeesToPaise, todayI
 import { generateId } from '@/lib/utils';
 import { Badge, Button, Card, CardContent, Input, Label, Modal, Select, Textarea } from '@/components/ui';
 import { PaymentLinkModal } from '@/components/billing/PaymentLinkModal';
+import { SearchableItemSelect } from '@/components/billing/SearchableItemSelect';
 
 export const BookingsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -158,9 +159,15 @@ export const BookingsPage: React.FC = () => {
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2">
               <Label>{t('billing.item')}</Label>
-              <Select value={itemId} onChange={(e) => setItemId(e.target.value)}>
-                {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({formatINR(i.selling_price_paise)})</option>)}
-              </Select>
+              <div className="rounded-lg border border-slate-300 bg-white min-h-[44px] flex items-center">
+                <SearchableItemSelect
+                  items={items}
+                  value={itemId}
+                  placeholder="Search item by name, SKU or HSN..."
+                  onSelect={(id) => setItemId(id)}
+                  onClear={() => setItemId('')}
+                />
+              </div>
             </div>
             <div><Label>{t('billing.qty')}</Label><Input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} required /></div>
           </div>
