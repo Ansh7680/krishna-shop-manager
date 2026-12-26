@@ -14,13 +14,15 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
   const [downloading, setDownloading] = useState(false);
   const docRef = useRef<HTMLDivElement>(null);
 
+  const headerPrimary = sale.shop_name_used || shop.shop_name_primary;
+  const headerShowSecondary = !sale.shop_name_used;
   const qrAmountPaise = sale.balance_paise > 0 ? sale.balance_paise : sale.total_paise;
   const activeUpiId = sale.qr_upi_id || shop.upi_id;
   const activeQrImage = sale.qr_image_url || '';
   const upiUrl = activeUpiId
     ? buildUpiUrl({
         upiId: activeUpiId,
-        shopName: `${shop.shop_name_primary}`,
+        shopName: headerPrimary,
         amountPaise: qrAmountPaise,
         billNo: sale.bill_no
       })
@@ -38,14 +40,14 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
 
   const handleShareWhatsApp = () => {
     const lines = [
-      `*${shop.shop_name_primary} & ${shop.shop_name_secondary}*`,
+      `*${sale.shop_name_used || `${shop.shop_name_primary} & ${shop.shop_name_secondary}`}*`,
       `${t('billing.billNo')}: ${sale.bill_no}`,
       `${t('app.date')}: ${formatDateDDMMYYYY(sale.date)}`,
       `${t('billing.party')}: ${sale.party_name}`,
       `Total: ${formatINR(sale.total_paise)}`,
       `Paid: ${formatINR(sale.paid_paise)}`,
       `Balance Due: ${formatINR(sale.balance_paise)}`,
-      shop.upi_id && sale.balance_paise > 0 ? `UPI ID: ${shop.upi_id}` : '',
+      activeUpiId && sale.balance_paise > 0 ? `UPI ID: ${activeUpiId}` : '',
       t('billing.thankYou')
     ]
       .filter(Boolean)
@@ -106,11 +108,13 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
               )}
               <div>
                 <h1 className={`font-extrabold tracking-tight text-blue-950 ${format === 'thermal80' ? 'text-base' : 'text-xl sm:text-2xl'}`}>
-                  {shop.shop_name_primary}
+                  {headerPrimary}
                 </h1>
-                <h2 className={`font-extrabold text-amber-600 ${format === 'thermal80' ? 'text-sm' : 'text-base sm:text-lg'}`}>
-                  {shop.shop_name_secondary}
-                </h2>
+                {headerShowSecondary && (
+                  <h2 className={`font-extrabold text-amber-600 ${format === 'thermal80' ? 'text-sm' : 'text-base sm:text-lg'}`}>
+                    {shop.shop_name_secondary}
+                  </h2>
+                )}
                 <p className="text-[11px] text-slate-600 mt-1">{shop.address}</p>
                 <p className="text-[11px] font-semibold text-slate-800">
                   Ph: {shop.phone} {shop.email ? `• ${shop.email}` : ''}
@@ -162,7 +166,6 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                 {format === 'a4' && <th className="border border-blue-950 px-1.5 py-1.5 text-center">HSN</th>}
                 <th className="border border-blue-950 px-1.5 py-1.5 text-right">{t('billing.qty')}</th>
                 <th className="border border-blue-950 px-1.5 py-1.5 text-right">{t('billing.rate')}</th>
-                {format === 'a4' && <th className="border border-blue-950 px-1.5 py-1.5 text-right">{t('billing.gst')}</th>}
                 <th className="border border-blue-950 px-1.5 py-1.5 text-right">{t('billing.lineTotal')}</th>
               </tr>
             </thead>
@@ -183,11 +186,6 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                   <td className="border border-slate-200 px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap">
                     {formatINR(line.rate_paise)}
                   </td>
-                  {format === 'a4' && (
-                    <td className="border border-slate-200 px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap">
-                      {line.gst_percent}%
-                    </td>
-                  )}
                   <td className="border border-slate-200 px-1.5 py-1.5 text-right font-bold tabular-nums whitespace-nowrap">
                     {formatINR(line.line_total_paise)}
                   </td>
@@ -253,10 +251,12 @@ export const InvoiceDocument: React.FC<{ sale: Sale; shop: ShopProfile }> = ({ s
                   <span className="text-slate-600">{t('billing.subtotal')}:</span>
                   <span className="tabular-nums font-semibold">{formatINR(sale.subtotal_paise)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">{t('billing.gst')}:</span>
-                  <span className="tabular-nums font-semibold">{formatINR(sale.gst_total_paise)}</span>
-                </div>
+                {sale.gst_total_paise > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">{t('billing.gst')}:</span>
+                    <span className="tabular-nums font-semibold">{formatINR(sale.gst_total_paise)}</span>
+                  </div>
+                )}
                 {(sale.weight_charge_paise || 0) > 0 && (
                   <div className="flex justify-between">
                     <span className="text-slate-600">{t('billing.weightCharge')}:</span>

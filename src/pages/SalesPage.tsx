@@ -15,12 +15,21 @@ export const SalesPage: React.FC = () => {
   const navigate = useNavigate();
   const { state, isOwner, hasPermission, softDelete } = useAppStore();
   const [search, setSearch] = useState('');
+  const [firmFilter, setFirmFilter] = useState<'all' | 'primary' | 'secondary'>('all');
   const [viewSale, setViewSale] = useState<Sale | null>(null);
   const [paySale, setPaySale] = useState<Sale | null>(null);
   const [deleteSale, setDeleteSale] = useState<Sale | null>(null);
 
+  const primaryName = state.shopProfile.shop_name_primary;
+  const secondaryName = state.shopProfile.shop_name_secondary;
   const sales = state.sales
     .filter((s) => !s.deleted_at)
+    .filter((s) => {
+      const firm = s.shop_name_used || primaryName;
+      if (firmFilter === 'primary') return firm === primaryName;
+      if (firmFilter === 'secondary') return firm === secondaryName;
+      return true;
+    })
     .filter((s) => !search.trim() || s.bill_no.toLowerCase().includes(search.toLowerCase()) || s.party_name.toLowerCase().includes(search.toLowerCase()));
 
   return (
@@ -38,9 +47,16 @@ export const SalesPage: React.FC = () => {
         )}
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-        <Input className="pl-9" placeholder="Search bill no or customer..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input className="pl-9" placeholder="Search bill no or customer..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto">
+          <Button size="sm" variant={firmFilter === 'all' ? 'default' : 'outline'} onClick={() => setFirmFilter('all')}>All Firms</Button>
+          <Button size="sm" variant={firmFilter === 'primary' ? 'default' : 'outline'} onClick={() => setFirmFilter('primary')}>{primaryName}</Button>
+          <Button size="sm" variant={firmFilter === 'secondary' ? 'amber' : 'outline'} onClick={() => setFirmFilter('secondary')}>{secondaryName}</Button>
+        </div>
       </div>
 
       {sales.length === 0 ? (
@@ -53,6 +69,9 @@ export const SalesPage: React.FC = () => {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-extrabold text-blue-950">{s.bill_no}</span>
+                    <Badge variant={(s.shop_name_used || primaryName) === secondaryName ? 'warning' : 'default'}>
+                      {s.shop_name_used || primaryName}
+                    </Badge>
                     <Badge variant={s.balance_paise === 0 ? 'success' : 'warning'}>
                       {s.balance_paise === 0 ? 'PAID' : `DUE ${formatINR(s.balance_paise)}`}
                     </Badge>

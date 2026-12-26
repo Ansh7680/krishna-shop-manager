@@ -59,7 +59,11 @@ export const ReportsPage: React.FC = () => {
   const [tab, setTab] = useState<ReportTab>('sales');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [firmFilter, setFirmFilter] = useState<'all' | 'primary' | 'secondary'>('all');
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+
+  const primaryName = state.shopProfile.shop_name_primary;
+  const secondaryName = state.shopProfile.shop_name_secondary;
 
   const reportData = useMemo((): {
     headers: string[];
@@ -72,46 +76,52 @@ export const ReportsPage: React.FC = () => {
       if (toDate && d > toDate) return false;
       return true;
     };
+    const matchesFirm = (shopName?: string) => {
+      const firm = shopName || primaryName;
+      if (firmFilter === 'primary') return firm === primaryName;
+      if (firmFilter === 'secondary') return firm === secondaryName;
+      return true;
+    };
 
     switch (tab) {
       case 'sales': {
-        const list = state.sales.filter((s) => !s.deleted_at && inRange(s.date));
+        const list = state.sales.filter((s) => !s.deleted_at && inRange(s.date) && matchesFirm(s.shop_name_used));
         return {
-          headers: ['Bill No', 'Date', 'Customer', 'Mode', 'Cash', 'Online', 'Balance', 'Total'],
-          rows: list.map((s) => [s.bill_no, formatDateDDMMYYYY(s.date), s.party_name, s.payment_mode, formatINR(s.cash_amount_paise), formatINR(s.online_amount_paise), formatINR(s.balance_paise), formatINR(s.total_paise)]),
+          headers: ['Bill No', 'Firm', 'Date', 'Customer', 'Mode', 'Cash', 'Online', 'Balance', 'Total'],
+          rows: list.map((s) => [s.bill_no, s.shop_name_used || primaryName, formatDateDDMMYYYY(s.date), s.party_name, s.payment_mode, formatINR(s.cash_amount_paise), formatINR(s.online_amount_paise), formatINR(s.balance_paise), formatINR(s.total_paise)]),
           rowMeta: list.map((s) => ({
             id: s.id,
             label: s.bill_no,
             editAction: () => navigate(`/sales/new?type=sale&editId=${s.id}`)
           })),
-          excelRows: list.map((s) => ({ BillNo: s.bill_no, Date: formatDateDDMMYYYY(s.date), Customer: s.party_name, Mode: s.payment_mode, Cash: formatMoneyCol(s.cash_amount_paise), Online: formatMoneyCol(s.online_amount_paise), Balance: formatMoneyCol(s.balance_paise), Total: formatMoneyCol(s.total_paise) }))
+          excelRows: list.map((s) => ({ BillNo: s.bill_no, Firm: s.shop_name_used || primaryName, Date: formatDateDDMMYYYY(s.date), Customer: s.party_name, Mode: s.payment_mode, Cash: formatMoneyCol(s.cash_amount_paise), Online: formatMoneyCol(s.online_amount_paise), Balance: formatMoneyCol(s.balance_paise), Total: formatMoneyCol(s.total_paise) }))
         };
       }
       case 'purchases': {
-        const list = state.purchases.filter((p) => !p.deleted_at && inRange(p.date));
+        const list = state.purchases.filter((p) => !p.deleted_at && inRange(p.date) && matchesFirm(p.shop_name_used));
         return {
-          headers: ['Bill No', 'Date', 'Supplier', 'Paid', 'Balance', 'Total'],
-          rows: list.map((p) => [p.bill_no, formatDateDDMMYYYY(p.date), p.party_name, formatINR(p.paid_paise), formatINR(p.balance_paise), formatINR(p.total_paise)]),
+          headers: ['Bill No', 'Firm', 'Date', 'Supplier', 'Paid', 'Balance', 'Total'],
+          rows: list.map((p) => [p.bill_no, p.shop_name_used || primaryName, formatDateDDMMYYYY(p.date), p.party_name, formatINR(p.paid_paise), formatINR(p.balance_paise), formatINR(p.total_paise)]),
           rowMeta: list.map((p) => ({
             id: p.id,
             label: p.bill_no,
             editAction: () => navigate(`/sales/new?type=purchase&editId=${p.id}`)
           })),
-          excelRows: list.map((p) => ({ BillNo: p.bill_no, Date: formatDateDDMMYYYY(p.date), Supplier: p.party_name, Paid: formatMoneyCol(p.paid_paise), Balance: formatMoneyCol(p.balance_paise), Total: formatMoneyCol(p.total_paise) }))
+          excelRows: list.map((p) => ({ BillNo: p.bill_no, Firm: p.shop_name_used || primaryName, Date: formatDateDDMMYYYY(p.date), Supplier: p.party_name, Paid: formatMoneyCol(p.paid_paise), Balance: formatMoneyCol(p.balance_paise), Total: formatMoneyCol(p.total_paise) }))
         };
       }
       case 'sale_returns':
       case 'purchase_returns': {
-        const list = state.returns.filter((r) => !r.deleted_at && r.return_type === (tab === 'sale_returns' ? 'sale_return' : 'purchase_return') && inRange(r.date));
+        const list = state.returns.filter((r) => !r.deleted_at && r.return_type === (tab === 'sale_returns' ? 'sale_return' : 'purchase_return') && inRange(r.date) && matchesFirm(r.shop_name_used));
         return {
-          headers: ['Note No', 'Date', 'Original Bill', 'Party', 'Reason', 'Total'],
-          rows: list.map((r) => [r.note_no, formatDateDDMMYYYY(r.date), r.original_bill_no, r.party_name, r.reason, formatINR(r.total_paise)]),
+          headers: ['Note No', 'Firm', 'Date', 'Original Bill', 'Party', 'Reason', 'Total'],
+          rows: list.map((r) => [r.note_no, r.shop_name_used || primaryName, formatDateDDMMYYYY(r.date), r.original_bill_no, r.party_name, r.reason, formatINR(r.total_paise)]),
           rowMeta: list.map((r) => ({
             id: r.id,
             label: r.note_no,
             editAction: () => navigate(`/sales/new?type=${r.return_type}&editId=${r.id}`)
           })),
-          excelRows: list.map((r) => ({ NoteNo: r.note_no, Date: formatDateDDMMYYYY(r.date), OriginalBill: r.original_bill_no, Party: r.party_name, Reason: r.reason, Total: formatMoneyCol(r.total_paise) }))
+          excelRows: list.map((r) => ({ NoteNo: r.note_no, Firm: r.shop_name_used || primaryName, Date: formatDateDDMMYYYY(r.date), OriginalBill: r.original_bill_no, Party: r.party_name, Reason: r.reason, Total: formatMoneyCol(r.total_paise) }))
         };
       }
       case 'stock': {
@@ -224,7 +234,7 @@ export const ReportsPage: React.FC = () => {
         };
       }
     }
-  }, [tab, state, fromDate, toDate, navigate]);
+  }, [tab, state, fromDate, toDate, firmFilter, primaryName, secondaryName, navigate]);
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -308,7 +318,14 @@ export const ReportsPage: React.FC = () => {
         <CardContent className="p-3 flex flex-wrap items-end gap-3">
           <div><Label className="text-xs">From Date</Label><Input type="date" className="w-44" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div>
           <div><Label className="text-xs">To Date</Label><Input type="date" className="w-44" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
-          <Button size="sm" variant="ghost" onClick={() => { setFromDate(''); setToDate(''); }}>Clear</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setFromDate(''); setToDate(''); setFirmFilter('all'); }}>Clear</Button>
+          {(tab === 'sales' || tab === 'purchases' || tab === 'sale_returns' || tab === 'purchase_returns') && (
+            <div className="flex gap-1.5 overflow-x-auto sm:ml-auto">
+              <Button size="sm" variant={firmFilter === 'all' ? 'default' : 'outline'} onClick={() => setFirmFilter('all')}>All Firms</Button>
+              <Button size="sm" variant={firmFilter === 'primary' ? 'default' : 'outline'} onClick={() => setFirmFilter('primary')}>{primaryName}</Button>
+              <Button size="sm" variant={firmFilter === 'secondary' ? 'amber' : 'outline'} onClick={() => setFirmFilter('secondary')}>{secondaryName}</Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

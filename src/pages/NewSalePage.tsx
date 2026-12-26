@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  Building2,
   CalendarClock,
   PackagePlus,
   Plus,
@@ -105,10 +106,22 @@ export const NewSalePage: React.FC = () => {
 
   const [partyId, setPartyId] = useState(allParties[0]?.id || '');
   const [partyGst, setPartyGst] = useState(allParties[0]?.gst_number || '');
+  const [shopNameUsed, setShopNameUsed] = useState(state.shopProfile.shop_name_primary);
   const [shopGstUsed, setShopGstUsed] = useState(state.shopProfile.gst_number || '');
   const savedQrs = state.shopProfile.qr_codes || [];
-  const [selectedQrId, setSelectedQrId] = useState(savedQrs.find((q) => q.is_default)?.id || savedQrs[0]?.id || '');
+  const defaultQrId = savedQrs.find((q) => q.is_default)?.id || (state.shopProfile.upi_id ? '__auto_upi__' : savedQrs[0]?.id || '');
+  const [selectedQrId, setSelectedQrId] = useState(defaultQrId);
   const [addQrOpen, setAddQrOpen] = useState(false);
+
+  const selectFirm = (firm: 'primary' | 'secondary') => {
+    if (firm === 'primary') {
+      setShopNameUsed(state.shopProfile.shop_name_primary);
+      setShopGstUsed(state.shopProfile.gst_number || '');
+    } else {
+      setShopNameUsed(state.shopProfile.shop_name_secondary);
+      setShopGstUsed(state.shopProfile.gst_number_secondary || '');
+    }
+  };
   const [newQrLabel, setNewQrLabel] = useState('');
   const [newQrUpi, setNewQrUpi] = useState('');
   const [newQrImg, setNewQrImg] = useState('');
@@ -177,6 +190,10 @@ export const NewSalePage: React.FC = () => {
       setDate(s.date);
       setPartyId(s.party_id);
       setPartyGst(s.party_gst || '');
+      if (s.shop_name_used) setShopNameUsed(s.shop_name_used);
+      if (s.shop_gst_used) setShopGstUsed(s.shop_gst_used);
+      if (s.qr_code_id) setSelectedQrId(s.qr_code_id);
+      else if (s.qr_upi_id === state.shopProfile.upi_id || (!s.qr_code_id && state.shopProfile.upi_id)) setSelectedQrId('__auto_upi__');
       setExtraDiscount(String(paiseToRupees(s.discount_paise)));
       setWeightCharge(String(paiseToRupees(s.weight_charge_paise || 0)));
       setWagesCharge(String(paiseToRupees(s.wages_charge_paise || 0)));
@@ -202,6 +219,9 @@ export const NewSalePage: React.FC = () => {
       setSupplierBillNo(p.supplier_bill_no || '');
       setPartyId(p.party_id);
       setPartyGst(p.party_gst || '');
+      if (p.shop_name_used) setShopNameUsed(p.shop_name_used);
+      if (p.shop_gst_used) setShopGstUsed(p.shop_gst_used);
+      if (p.qr_code_id) setSelectedQrId(p.qr_code_id);
       setExtraDiscount(String(paiseToRupees(p.discount_paise)));
       setWeightCharge(String(paiseToRupees(p.weight_charge_paise || 0)));
       setWagesCharge(String(paiseToRupees(p.wages_charge_paise || 0)));
@@ -226,6 +246,8 @@ export const NewSalePage: React.FC = () => {
       setDate(r.date);
       setPartyId(r.party_id);
       setPartyGst(r.party_gst || '');
+      if (r.shop_name_used) setShopNameUsed(r.shop_name_used);
+      if (r.shop_gst_used) setShopGstUsed(r.shop_gst_used);
       setOriginalBillId(r.original_bill_id || '');
       setReturnReason(r.reason || '');
       setExtraDiscount(String(paiseToRupees(r.discount_paise || 0)));
@@ -249,6 +271,9 @@ export const NewSalePage: React.FC = () => {
       setDeliveryAddress(b.address);
       setPartyId(b.party_id);
       setPartyGst(b.party_gst || '');
+      if (b.shop_name_used) setShopNameUsed(b.shop_name_used);
+      if (b.shop_gst_used) setShopGstUsed(b.shop_gst_used);
+      if (b.qr_code_id) setSelectedQrId(b.qr_code_id);
       setExtraDiscount(String(paiseToRupees(b.discount_paise || 0)));
       setWeightCharge(String(paiseToRupees(b.weight_charge_paise || 0)));
       setWagesCharge(String(paiseToRupees(b.wages_charge_paise || 0)));
@@ -309,6 +334,8 @@ export const NewSalePage: React.FC = () => {
     if (!orig) return;
     setPartyId(orig.party_id);
     setPartyGst(orig.party_gst || '');
+    if (orig.shop_name_used) setShopNameUsed(orig.shop_name_used);
+    if (orig.shop_gst_used) setShopGstUsed(orig.shop_gst_used);
     setLines(
       orig.items.map((i) => ({
         id: generateId('line'),
@@ -340,12 +367,12 @@ export const NewSalePage: React.FC = () => {
           quantity: Math.max(0, Number(l.quantity) || 0),
           rate_paise: rupeesToPaise(l.rate),
           discount_paise: rupeesToPaise(l.discount),
-          gst_percent: Number(l.gst_percent) || 0
+          gst_percent: billKind === 'sale' ? 0 : (Number(l.gst_percent) || 0)
         })
       );
     });
     return map;
-  }, [lines, items, locs, defaultLocId]);
+  }, [lines, items, locs, defaultLocId, billKind]);
 
   const computedLines = useMemo(() => Array.from(computedLineMap.values()), [computedLineMap]);
   const totalQty = useMemo(() => computedLines.reduce((s, c) => s + c.quantity, 0), [computedLines]);
@@ -521,7 +548,17 @@ export const NewSalePage: React.FC = () => {
     const extraDiscPaise = rupeesToPaise(extraDiscount);
     const weightPaise = rupeesToPaise(weightCharge);
     const wagesPaise = rupeesToPaise(wagesCharge);
-    const activeQr = (state.shopProfile.qr_codes || []).find((q) => q.id === selectedQrId);
+    const activeQr = selectedQrId === '__none__' || selectedQrId === '__auto_upi__'
+      ? undefined
+      : savedQrs.find((q) => q.id === selectedQrId);
+    const qrFields = selectedQrId === '__none__'
+      ? { qr_code_id: undefined, qr_label: undefined, qr_upi_id: undefined, qr_image_url: undefined }
+      : {
+          qr_code_id: activeQr?.id,
+          qr_label: activeQr?.label || `${shopNameUsed} UPI`,
+          qr_upi_id: activeQr?.upi_id || state.shopProfile.upi_id || undefined,
+          qr_image_url: activeQr?.image_url
+        };
 
     if (billKind === 'sale') {
       if (paymentMode === 'split' && cashPaise + onlinePaise > totals.total_paise) {
@@ -536,11 +573,9 @@ export const NewSalePage: React.FC = () => {
           party_mobile: party.mobile_1,
           party_address: party.address,
           party_gst: partyGst.trim() || undefined,
+          shop_name_used: shopNameUsed,
           shop_gst_used: shopGstUsed || undefined,
-          qr_code_id: activeQr?.id,
-          qr_label: activeQr?.label,
-          qr_upi_id: activeQr?.upi_id,
-          qr_image_url: activeQr?.image_url,
+          ...qrFields,
           items: computedLines,
           discount_paise: extraDiscPaise,
           weight_charge_paise: weightPaise,
@@ -561,11 +596,9 @@ export const NewSalePage: React.FC = () => {
         party_mobile: party.mobile_1,
         party_address: party.address,
         party_gst: partyGst.trim() || undefined,
+        shop_name_used: shopNameUsed,
         shop_gst_used: shopGstUsed || undefined,
-        qr_code_id: activeQr?.id,
-        qr_label: activeQr?.label,
-        qr_upi_id: activeQr?.upi_id,
-        qr_image_url: activeQr?.image_url,
+        ...qrFields,
         items: computedLines,
         extra_discount_paise: extraDiscPaise,
         weight_charge_paise: weightPaise,
@@ -590,6 +623,9 @@ export const NewSalePage: React.FC = () => {
           party_name: party.name,
           party_mobile: party.mobile_1,
           party_gst: partyGst.trim() || undefined,
+          shop_name_used: shopNameUsed,
+          shop_gst_used: shopGstUsed || undefined,
+          ...qrFields,
           items: computedLines,
           discount_paise: extraDiscPaise,
           weight_charge_paise: weightPaise,
@@ -610,6 +646,9 @@ export const NewSalePage: React.FC = () => {
         party_name: party.name,
         party_mobile: party.mobile_1,
         party_gst: partyGst.trim() || undefined,
+        shop_name_used: shopNameUsed,
+        shop_gst_used: shopGstUsed || undefined,
+        ...qrFields,
         items: computedLines,
         extra_discount_paise: extraDiscPaise,
         weight_charge_paise: weightPaise,
@@ -629,6 +668,8 @@ export const NewSalePage: React.FC = () => {
           party_name: party.name,
           party_mobile: party.mobile_1,
           party_gst: partyGst.trim() || undefined,
+          shop_name_used: shopNameUsed,
+          shop_gst_used: shopGstUsed || undefined,
           items: computedLines,
           discount_paise: extraDiscPaise,
           weight_charge_paise: weightPaise,
@@ -645,6 +686,8 @@ export const NewSalePage: React.FC = () => {
         party_name: party.name,
         party_mobile: party.mobile_1,
         party_gst: partyGst.trim() || undefined,
+        shop_name_used: shopNameUsed,
+        shop_gst_used: shopGstUsed || undefined,
         date,
         items: computedLines,
         extra_discount_paise: extraDiscPaise,
@@ -665,6 +708,9 @@ export const NewSalePage: React.FC = () => {
           party_name: party.name,
           party_mobile: party.mobile_1,
           party_gst: partyGst.trim() || undefined,
+          shop_name_used: shopNameUsed,
+          shop_gst_used: shopGstUsed || undefined,
+          ...qrFields,
           address: deliveryAddress || party.address || '',
           items: computedLines,
           discount_paise: extraDiscPaise,
@@ -687,6 +733,9 @@ export const NewSalePage: React.FC = () => {
         party_name: party.name,
         party_mobile: party.mobile_1,
         party_gst: partyGst.trim() || undefined,
+        shop_name_used: shopNameUsed,
+        shop_gst_used: shopGstUsed || undefined,
+        ...qrFields,
         address: deliveryAddress || party.address || 'Surat',
         items: computedLines,
         extra_discount_paise: extraDiscPaise,
@@ -768,6 +817,55 @@ export const NewSalePage: React.FC = () => {
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
+        {/* Bill Header Firm & Saved GST Selector */}
+        <Card className="border-2 border-blue-200 bg-gradient-to-r from-blue-50/80 via-white to-amber-50/60">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-blue-950">
+                <Building2 className="h-4 w-4 text-blue-900" />
+                Select Bill Header Firm &amp; Saved GST
+              </div>
+              <span className="text-[11px] font-semibold text-slate-600">
+                Both GST numbers are saved once in Shop Profile
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => selectFirm('primary')}
+                className={`flex flex-col items-start rounded-xl border-2 px-3.5 py-2.5 text-left transition-all ${
+                  shopNameUsed === state.shopProfile.shop_name_primary
+                    ? 'border-blue-900 bg-blue-900 text-white shadow-md'
+                    : 'border-slate-300 bg-white text-slate-800 hover:border-blue-400 hover:bg-blue-50'
+                }`}
+              >
+                <span className="text-sm font-extrabold tracking-wide">{state.shopProfile.shop_name_primary}</span>
+                <span className={`text-[11px] font-mono mt-0.5 ${
+                  shopNameUsed === state.shopProfile.shop_name_primary ? 'text-blue-100' : 'text-slate-600'
+                }`}>
+                  GST 1: {state.shopProfile.gst_number || 'Not set (add in Shop Profile)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => selectFirm('secondary')}
+                className={`flex flex-col items-start rounded-xl border-2 px-3.5 py-2.5 text-left transition-all ${
+                  shopNameUsed === state.shopProfile.shop_name_secondary
+                    ? 'border-amber-600 bg-amber-600 text-white shadow-md'
+                    : 'border-slate-300 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50'
+                }`}
+              >
+                <span className="text-sm font-extrabold tracking-wide">{state.shopProfile.shop_name_secondary}</span>
+                <span className={`text-[11px] font-mono mt-0.5 ${
+                  shopNameUsed === state.shopProfile.shop_name_secondary ? 'text-amber-50' : 'text-slate-600'
+                }`}>
+                  GST 2: {state.shopProfile.gst_number_secondary || 'Not set (add in Shop Profile)'}
+                </span>
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Party + GST + Dates */}
         <Card>
           <CardHeader>
@@ -857,6 +955,7 @@ export const NewSalePage: React.FC = () => {
           {/* Voucher Header Strip */}
           <div className="bg-gradient-to-r from-sky-100 via-blue-50 to-sky-100 border-b border-blue-200 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span><strong className="text-slate-600">Firm:</strong> <span className={`font-extrabold ${shopNameUsed === state.shopProfile.shop_name_secondary ? 'text-amber-700' : 'text-blue-950'}`}>{shopNameUsed}</span></span>
               <span><strong className="text-slate-600">Series:</strong> <span className="font-extrabold text-blue-950">Main</span></span>
               <span>
                 <strong className="text-slate-600">Date:</strong>{' '}
@@ -919,7 +1018,7 @@ export const NewSalePage: React.FC = () => {
                   <th className="border-r border-slate-300 px-2 py-2 text-center w-16">Unit</th>
                   <th className="border-r border-slate-300 px-2 py-2 text-right w-28">Price (Rs.)</th>
                   <th className="border-r border-slate-300 px-2 py-2 text-right w-24">Disc (Rs.)</th>
-                  <th className="border-r border-slate-300 px-2 py-2 text-right w-16">GST %</th>
+                  {billKind !== 'sale' && <th className="border-r border-slate-300 px-2 py-2 text-right w-16">GST %</th>}
                   <th className="border-r border-slate-300 px-2 py-2 text-right w-32">Amount (Rs.)</th>
                   <th className="px-1 py-2 text-center w-9"></th>
                 </tr>
@@ -1000,15 +1099,17 @@ export const NewSalePage: React.FC = () => {
                           className="w-full h-9 bg-transparent px-2 text-right text-xs text-slate-700 tabular-nums focus:outline-none focus:bg-blue-50"
                         />
                       </td>
-                      <td className="border-r border-slate-300 p-0">
-                        <input
-                          type="number"
-                          value={line.item_id ? line.gst_percent : ''}
-                          onFocus={() => setActiveLineId(line.id)}
-                          onChange={(e) => updateLine(line.id, { gst_percent: e.target.value })}
-                          className="w-full h-9 bg-transparent px-1.5 text-right text-xs text-slate-700 tabular-nums focus:outline-none focus:bg-blue-50"
-                        />
-                      </td>
+                      {billKind !== 'sale' && (
+                        <td className="border-r border-slate-300 p-0">
+                          <input
+                            type="number"
+                            value={line.item_id ? line.gst_percent : ''}
+                            onFocus={() => setActiveLineId(line.id)}
+                            onChange={(e) => updateLine(line.id, { gst_percent: e.target.value })}
+                            className="w-full h-9 bg-transparent px-1.5 text-right text-xs text-slate-700 tabular-nums focus:outline-none focus:bg-blue-50"
+                          />
+                        </td>
+                      )}
                       <td className="border-r border-slate-300 px-2 py-0 text-right font-extrabold text-blue-950 tabular-nums">
                         {calc ? formatINR(calc.line_total_paise, true).replace('₹', '') : ''}
                       </td>
@@ -1052,8 +1153,8 @@ export const NewSalePage: React.FC = () => {
                   <td className="border-l border-blue-200 px-2 py-2 text-right tabular-nums text-blue-950">
                     {totalQty.toFixed(2)}
                   </td>
-                  <td colSpan={4} className="px-2 py-2 text-right text-xs text-slate-600">
-                    Items Total (incl. GST):
+                  <td colSpan={billKind === 'sale' ? 3 : 4} className="px-2 py-2 text-right text-xs text-slate-600">
+                    {billKind === 'sale' ? 'Items Total:' : 'Items Total (incl. GST):'}
                   </td>
                   <td className="border-l border-blue-200 px-2 py-2 text-right tabular-nums text-blue-950 text-sm sm:text-base">
                     {formatINR(totals.subtotal_paise + totals.gst_total_paise, true)}
@@ -1179,49 +1280,55 @@ export const NewSalePage: React.FC = () => {
                 <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery note, vehicle no, remarks..." />
               </div>
 
-              {/* Shop GST selector when 2nd GST exists */}
-              {state.shopProfile.gst_number_secondary && (
-                <div>
-                  <Label>Shop GST Number on Bill</Label>
-                  <Select value={shopGstUsed} onChange={(e) => setShopGstUsed(e.target.value)}>
-                    <option value={state.shopProfile.gst_number}>GST 1: {state.shopProfile.gst_number}</option>
-                    <option value={state.shopProfile.gst_number_secondary}>GST 2: {state.shopProfile.gst_number_secondary}</option>
-                  </Select>
-                </div>
-              )}
-
-              {/* Select / Add QR Code for Scanning */}
+              {/* Auto Amount-Locked Payment QR Code */}
               <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label className="mb-0 flex items-center gap-1.5 text-blue-950">
-                    <QrCode className="h-4 w-4" /> Select / Add Payment QR Code
+                    <QrCode className="h-4 w-4" /> Auto Payment QR Code (Amount Locked)
                   </Label>
                   <Button type="button" size="sm" variant="outline" onClick={() => setAddQrOpen(true)}>
                     <Plus className="h-3.5 w-3.5" /> Add QR
                   </Button>
                 </div>
                 <Select value={selectedQrId} onChange={(e) => setSelectedQrId(e.target.value)}>
-                  <option value="">No QR Code on Bill</option>
+                  {state.shopProfile.upi_id && (
+                    <option value="__auto_upi__">Auto QR – Shop UPI ({state.shopProfile.upi_id})</option>
+                  )}
                   {savedQrs.map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.label} {q.upi_id ? `(${q.upi_id})` : '(Image QR)'}
                     </option>
                   ))}
+                  <option value="__none__">No QR Code on Bill</option>
                 </Select>
                 {(() => {
-                  const activeQr = savedQrs.find((q) => q.id === selectedQrId);
-                  if (!activeQr) return null;
+                  if (selectedQrId === '__none__') return null;
+                  const activeQr = selectedQrId === '__auto_upi__' ? undefined : savedQrs.find((q) => q.id === selectedQrId);
+                  const upiId = activeQr?.upi_id || state.shopProfile.upi_id || '';
+                  const imgUrl = activeQr?.image_url || '';
+                  const qrAmount = Math.max(0, balancePaise > 0 ? balancePaise : totals.total_paise);
+                  if (!upiId && !imgUrl) {
+                    return (
+                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                        Save your UPI ID once in <strong>Shop Profile</strong> (or click <strong>+ Add QR</strong>) to auto-generate a payment QR with exact bill amount on every bill.
+                      </p>
+                    );
+                  }
                   return (
                     <div className="flex items-center gap-3 bg-white border border-blue-200 rounded-lg p-2.5">
-                      {activeQr.image_url ? (
-                        <img src={activeQr.image_url} alt={activeQr.label} className="h-16 w-16 object-contain border border-slate-100 rounded" />
-                      ) : activeQr.upi_id ? (
-                        <QRCodeSVG value={`upi://pay?pa=${activeQr.upi_id}&pn=${encodeURIComponent(state.shopProfile.shop_name_primary)}&am=${(Math.max(0, balancePaise > 0 ? balancePaise : totals.total_paise) / 100).toFixed(2)}&cu=INR`} size={64} />
-                      ) : null}
-                      <div className="text-xs">
-                        <p className="font-bold text-slate-900">{activeQr.label}</p>
-                        {activeQr.upi_id && <p className="text-slate-600">{activeQr.upi_id}</p>}
-                        <p className="font-bold text-blue-900">Scan to pay {formatINR(balancePaise > 0 ? balancePaise : totals.total_paise)}</p>
+                      {imgUrl ? (
+                        <img src={imgUrl} alt={activeQr?.label || 'Payment QR'} className="h-20 w-20 object-contain border border-slate-100 rounded" />
+                      ) : (
+                        <QRCodeSVG
+                          value={`upi://pay?pa=${upiId}&pn=${encodeURIComponent(shopNameUsed)}&am=${(qrAmount / 100).toFixed(2)}&cu=INR`}
+                          size={80}
+                        />
+                      )}
+                      <div className="text-xs space-y-0.5">
+                        <p className="font-bold text-slate-900">{activeQr?.label || `${shopNameUsed} Auto UPI QR`}</p>
+                        {upiId && <p className="font-mono text-slate-600">{upiId}</p>}
+                        <p className="font-extrabold text-blue-900">Auto-generated for {formatINR(qrAmount)}</p>
+                        <p className="text-[10px] text-slate-500">Customer scans &amp; pays exact amount directly</p>
                       </div>
                     </div>
                   );
@@ -1237,10 +1344,12 @@ export const NewSalePage: React.FC = () => {
                 <span className="text-slate-600">{t('billing.subtotal')}</span>
                 <span className="font-semibold tabular-nums">{formatINR(totals.subtotal_paise)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">{t('billing.gst')}</span>
-                <span className="font-semibold tabular-nums">{formatINR(totals.gst_total_paise)}</span>
-              </div>
+              {(billKind !== 'sale' || totals.gst_total_paise > 0) && (
+                <div className="flex justify-between">
+                  <span className="text-slate-600">{t('billing.gst')}</span>
+                  <span className="font-semibold tabular-nums">{formatINR(totals.gst_total_paise)}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-slate-700 font-medium">{t('billing.weightCharge')} (₹)</span>
                 <Input className="w-28 min-h-[38px] text-right" type="number" step="0.01" value={weightCharge} onChange={(e) => setWeightCharge(e.target.value)} />

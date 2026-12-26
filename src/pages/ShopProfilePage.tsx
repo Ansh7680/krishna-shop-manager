@@ -75,11 +75,11 @@ export const ShopProfilePage: React.FC = () => {
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div><Label>Primary Shop Name *</Label><Input value={form.shop_name_primary} onChange={(e) => setForm({ ...form, shop_name_primary: e.target.value })} required /></div>
             <div><Label>Secondary Shop Name *</Label><Input value={form.shop_name_secondary} onChange={(e) => setForm({ ...form, shop_name_secondary: e.target.value })} required /></div>
-            <div><Label>GST Number 1 (Primary – e.g. Krishna Traders)</Label><Input value={form.gst_number} onChange={(e) => setForm({ ...form, gst_number: e.target.value.toUpperCase() })} placeholder="24ABCPK1234F1Z5" /></div>
-            <div><Label>GST Number 2 (Secondary – e.g. Krishna Interior)</Label><Input value={form.gst_number_secondary || ''} onChange={(e) => setForm({ ...form, gst_number_secondary: e.target.value.toUpperCase() })} placeholder="Add second GST number (optional)" /></div>
+            <div><Label>GST Number 1 (KRISHNA TRADERS – saved once, select on bills)</Label><Input value={form.gst_number} onChange={(e) => setForm({ ...form, gst_number: e.target.value.toUpperCase() })} placeholder="24ABCPK1234F1Z5" /></div>
+            <div><Label>GST Number 2 (KRISHNA INTERIOR – saved once, select on bills)</Label><Input value={form.gst_number_secondary || ''} onChange={(e) => setForm({ ...form, gst_number_secondary: e.target.value.toUpperCase() })} placeholder="Add second GST number (optional)" /></div>
             <div><Label>Shop Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
             <div><Label>Shop Email ID (shown in footer)</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></div>
-            <div><Label>Default UPI ID (QR printed only if set)</Label><Input value={form.upi_id} onChange={(e) => setForm({ ...form, upi_id: e.target.value })} placeholder="yourshop@okicici" /></div>
+            <div><Label>Default UPI ID (Auto-generates payment QR with bill amount on every bill)</Label><Input value={form.upi_id} onChange={(e) => setForm({ ...form, upi_id: e.target.value })} placeholder="yourshop@okicici" /></div>
             <div><Label>Owner Name (Owner-only by default)</Label><Input value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} required /></div>
             <div><Label>Owner Mobile Number</Label><Input value={form.owner_mobile} onChange={(e) => setForm({ ...form, owner_mobile: e.target.value })} required /></div>
             <div className="sm:col-span-2"><Label>Shop Address</Label><Textarea value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>

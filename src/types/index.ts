@@ -235,6 +235,7 @@ export interface Sale extends BaseRecord {
   party_mobile?: string;
   party_address?: string;
   party_gst?: string;
+  shop_name_used?: string;
   shop_gst_used?: string;
   qr_code_id?: string;
   qr_label?: string;
@@ -268,6 +269,7 @@ export interface Purchase extends BaseRecord {
   party_mobile?: string;
   party_address?: string;
   party_gst?: string;
+  shop_name_used?: string;
   shop_gst_used?: string;
   qr_code_id?: string;
   qr_label?: string;
@@ -300,6 +302,8 @@ export interface BillReturn extends BaseRecord {
   party_name: string;
   party_mobile?: string;
   party_gst?: string;
+  shop_name_used?: string;
+  shop_gst_used?: string;
   date: string;
   items: BillLineItem[];
   subtotal_paise?: number;
@@ -320,6 +324,7 @@ export interface Booking extends BaseRecord {
   party_name: string;
   party_mobile: string;
   party_gst?: string;
+  shop_name_used?: string;
   shop_gst_used?: string;
   qr_code_id?: string;
   qr_label?: string;

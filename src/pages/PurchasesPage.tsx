@@ -33,8 +33,18 @@ export const PurchasesPage: React.FC = () => {
   const [onlineAmt, setOnlineAmt] = useState('');
   const [notes, setNotes] = useState('');
   const [newSupplierName, setNewSupplierName] = useState('');
+  const [firmFilter, setFirmFilter] = useState<'all' | 'primary' | 'secondary'>('all');
 
-  const purchases = state.purchases.filter((p) => !p.deleted_at);
+  const primaryName = state.shopProfile.shop_name_primary;
+  const secondaryName = state.shopProfile.shop_name_secondary;
+  const purchases = state.purchases
+    .filter((p) => !p.deleted_at)
+    .filter((p) => {
+      const firm = p.shop_name_used || primaryName;
+      if (firmFilter === 'primary') return firm === primaryName;
+      if (firmFilter === 'secondary') return firm === secondaryName;
+      return true;
+    });
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +98,12 @@ export const PurchasesPage: React.FC = () => {
         </Button>
       </div>
 
+      <div className="flex gap-1.5 overflow-x-auto">
+        <Button size="sm" variant={firmFilter === 'all' ? 'default' : 'outline'} onClick={() => setFirmFilter('all')}>All Firms</Button>
+        <Button size="sm" variant={firmFilter === 'primary' ? 'default' : 'outline'} onClick={() => setFirmFilter('primary')}>{primaryName}</Button>
+        <Button size="sm" variant={firmFilter === 'secondary' ? 'amber' : 'outline'} onClick={() => setFirmFilter('secondary')}>{secondaryName}</Button>
+      </div>
+
       <div className="space-y-2.5">
         {purchases.map((p) => (
           <Card key={p.id}>
@@ -95,6 +111,9 @@ export const PurchasesPage: React.FC = () => {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-extrabold text-blue-950">{p.bill_no}</span>
+                  <Badge variant={(p.shop_name_used || primaryName) === secondaryName ? 'warning' : 'default'}>
+                    {p.shop_name_used || primaryName}
+                  </Badge>
                   {p.supplier_bill_no && <Badge variant="neutral">Sup #{p.supplier_bill_no}</Badge>}
                   <Badge variant={p.balance_paise === 0 ? 'success' : 'warning'}>
                     {p.balance_paise === 0 ? 'PAID' : `PAYABLE ${formatINR(p.balance_paise)}`}

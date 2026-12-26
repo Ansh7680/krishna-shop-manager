@@ -32,6 +32,18 @@ export const BookingsPage: React.FC = () => {
   const [bookingDate, setBookingDate] = useState(todayIST());
   const [deliveryDate, setDeliveryDate] = useState(todayIST());
   const [notes, setNotes] = useState('');
+  const [firmFilter, setFirmFilter] = useState<'all' | 'primary' | 'secondary'>('all');
+
+  const primaryName = state.shopProfile.shop_name_primary;
+  const secondaryName = state.shopProfile.shop_name_secondary;
+  const filteredBookings = state.bookings
+    .filter((b) => !b.deleted_at)
+    .filter((b) => {
+      const firm = b.shop_name_used || primaryName;
+      if (firmFilter === 'primary') return firm === primaryName;
+      if (firmFilter === 'secondary') return firm === secondaryName;
+      return true;
+    });
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,13 +98,22 @@ export const BookingsPage: React.FC = () => {
         </Button>
       </div>
 
+      <div className="flex gap-1.5 overflow-x-auto">
+        <Button size="sm" variant={firmFilter === 'all' ? 'default' : 'outline'} onClick={() => setFirmFilter('all')}>All Firms</Button>
+        <Button size="sm" variant={firmFilter === 'primary' ? 'default' : 'outline'} onClick={() => setFirmFilter('primary')}>{primaryName}</Button>
+        <Button size="sm" variant={firmFilter === 'secondary' ? 'amber' : 'outline'} onClick={() => setFirmFilter('secondary')}>{secondaryName}</Button>
+      </div>
+
       <div className="space-y-3">
-        {state.bookings.filter((b) => !b.deleted_at).map((b) => (
+        {filteredBookings.map((b) => (
           <Card key={b.id}>
             <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-extrabold text-blue-950">{b.booking_no}</span>
+                  <Badge variant={(b.shop_name_used || primaryName) === secondaryName ? 'warning' : 'default'}>
+                    {b.shop_name_used || primaryName}
+                  </Badge>
                   <Badge variant={b.status === 'delivered' ? 'success' : b.status === 'cancelled' ? 'danger' : 'warning'}>
                     {t(`billing.${b.status}`)}
                   </Badge>

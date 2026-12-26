@@ -16,6 +16,18 @@ export const ReturnsPage: React.FC = () => {
   const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('Damaged / excess material');
   const [date, setDate] = useState(todayIST());
+  const [firmFilter, setFirmFilter] = useState<'all' | 'primary' | 'secondary'>('all');
+
+  const primaryName = state.shopProfile.shop_name_primary;
+  const secondaryName = state.shopProfile.shop_name_secondary;
+  const filteredReturns = state.returns
+    .filter((r) => !r.deleted_at)
+    .filter((r) => {
+      const firm = r.shop_name_used || primaryName;
+      if (firmFilter === 'primary') return firm === primaryName;
+      if (firmFilter === 'secondary') return firm === secondaryName;
+      return true;
+    });
 
   const bills = retType === 'sale_return' ? state.sales.filter((s) => !s.deleted_at) : state.purchases.filter((p) => !p.deleted_at);
   const selectedBill = bills.find((b) => b.id === billId) || bills[0];
@@ -76,16 +88,25 @@ export const ReturnsPage: React.FC = () => {
         </div>
       </div>
 
-      {state.returns.filter((r) => !r.deleted_at).length === 0 ? (
+      <div className="flex gap-1.5 overflow-x-auto">
+        <Button size="sm" variant={firmFilter === 'all' ? 'default' : 'outline'} onClick={() => setFirmFilter('all')}>All Firms</Button>
+        <Button size="sm" variant={firmFilter === 'primary' ? 'default' : 'outline'} onClick={() => setFirmFilter('primary')}>{primaryName}</Button>
+        <Button size="sm" variant={firmFilter === 'secondary' ? 'amber' : 'outline'} onClick={() => setFirmFilter('secondary')}>{secondaryName}</Button>
+      </div>
+
+      {filteredReturns.length === 0 ? (
         <EmptyState icon={<RotateCcw className="h-6 w-6" />} title={t('app.noRecords')} description="No credit notes or debit notes recorded yet." />
       ) : (
         <div className="space-y-2.5">
-          {state.returns.filter((r) => !r.deleted_at).map((r) => (
+          {filteredReturns.map((r) => (
             <Card key={r.id}>
               <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-extrabold text-blue-950">{r.note_no}</span>
+                    <Badge variant={(r.shop_name_used || primaryName) === secondaryName ? 'warning' : 'default'}>
+                      {r.shop_name_used || primaryName}
+                    </Badge>
                     <Badge variant={r.return_type === 'sale_return' ? 'warning' : 'default'}>
                       {r.return_type === 'sale_return' ? t('billing.creditNote') : t('billing.debitNote')}
                     </Badge>

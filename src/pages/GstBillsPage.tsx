@@ -15,6 +15,7 @@ interface GstBillRow {
   date: string;
   party_name: string;
   party_gst: string;
+  shop_name_used: string;
   shop_gst?: string;
   subtotal_paise: number;
   gst_paise: number;
@@ -28,6 +29,10 @@ export const GstBillsPage: React.FC = () => {
   const { state } = useAppStore();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | GstBillRow['type']>('all');
+  const [firmFilter, setFirmFilter] = useState<'all' | 'primary' | 'secondary'>('all');
+
+  const primaryName = state.shopProfile.shop_name_primary;
+  const secondaryName = state.shopProfile.shop_name_secondary;
 
   const rows = useMemo((): GstBillRow[] => {
     const out: GstBillRow[] = [];
@@ -36,6 +41,7 @@ export const GstBillsPage: React.FC = () => {
       out.push({
         id: s.id, bill_no: s.bill_no, type: 'sale', type_label: 'Sale Bill',
         date: s.date, party_name: s.party_name, party_gst: s.party_gst!.trim(),
+        shop_name_used: s.shop_name_used || primaryName,
         shop_gst: s.shop_gst_used || state.shopProfile.gst_number,
         subtotal_paise: s.subtotal_paise, gst_paise: s.gst_total_paise,
         weight_paise: s.weight_charge_paise || 0, wages_paise: s.wages_charge_paise || 0,
@@ -47,6 +53,7 @@ export const GstBillsPage: React.FC = () => {
       out.push({
         id: p.id, bill_no: p.bill_no, type: 'purchase', type_label: 'Purchase Bill',
         date: p.date, party_name: p.party_name, party_gst: p.party_gst!.trim(),
+        shop_name_used: p.shop_name_used || primaryName,
         shop_gst: p.shop_gst_used || state.shopProfile.gst_number,
         subtotal_paise: p.subtotal_paise, gst_paise: p.gst_total_paise,
         weight_paise: p.weight_charge_paise || 0, wages_paise: p.wages_charge_paise || 0,
@@ -59,6 +66,8 @@ export const GstBillsPage: React.FC = () => {
         id: r.id, bill_no: r.note_no, type: r.return_type,
         type_label: r.return_type === 'sale_return' ? 'Sale Return' : 'Purchase Return',
         date: r.date, party_name: r.party_name, party_gst: r.party_gst!.trim(),
+        shop_name_used: r.shop_name_used || primaryName,
+        shop_gst: r.shop_gst_used || state.shopProfile.gst_number,
         subtotal_paise: r.subtotal_paise || 0, gst_paise: r.gst_total_paise || 0,
         weight_paise: r.weight_charge_paise || 0, wages_paise: r.wages_charge_paise || 0,
         total_paise: r.total_paise
@@ -69,6 +78,8 @@ export const GstBillsPage: React.FC = () => {
       out.push({
         id: b.id, bill_no: b.booking_no, type: 'booking', type_label: 'Advance Booking',
         date: b.booking_date, party_name: b.party_name, party_gst: b.party_gst!.trim(),
+        shop_name_used: b.shop_name_used || primaryName,
+        shop_gst: b.shop_gst_used || state.shopProfile.gst_number,
         subtotal_paise: b.subtotal_paise || 0, gst_paise: b.gst_total_paise || 0,
         weight_paise: b.weight_charge_paise || 0, wages_paise: b.wages_charge_paise || 0,
         total_paise: b.total_paise
@@ -77,15 +88,21 @@ export const GstBillsPage: React.FC = () => {
 
     return out
       .filter((r) => (typeFilter === 'all' ? true : r.type === typeFilter))
+      .filter((r) => {
+        if (firmFilter === 'primary') return r.shop_name_used === primaryName;
+        if (firmFilter === 'secondary') return r.shop_name_used === secondaryName;
+        return true;
+      })
       .filter(
         (r) =>
           !search.trim() ||
           r.party_gst.toLowerCase().includes(search.toLowerCase()) ||
           r.bill_no.toLowerCase().includes(search.toLowerCase()) ||
-          r.party_name.toLowerCase().includes(search.toLowerCase())
+          r.party_name.toLowerCase().includes(search.toLowerCase()) ||
+          r.shop_name_used.toLowerCase().includes(search.toLowerCase())
       )
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [state, typeFilter, search]);
+  }, [state, typeFilter, firmFilter, search, primaryName, secondaryName]);
 
   const totalGst = rows.reduce((s, r) => s + r.gst_paise, 0);
   const totalValue = rows.reduce((s, r) => s + r.total_paise, 0);
@@ -107,6 +124,7 @@ export const GstBillsPage: React.FC = () => {
                   name: 'All GST Bills',
                   rows: rows.map((r) => ({
                     BillNo: r.bill_no,
+                    Firm: r.shop_name_used,
                     Type: r.type_label,
                     Date: formatDateDDMMYYYY(r.date),
                     Party: r.party_name,
@@ -130,8 +148,8 @@ export const GstBillsPage: React.FC = () => {
               exportSimpleTablePdf(
                 `${state.shopProfile.shop_name_primary} – All GST Bill Data`,
                 `GST 1: ${state.shopProfile.gst_number}${state.shopProfile.gst_number_secondary ? ` | GST 2: ${state.shopProfile.gst_number_secondary}` : ''}`,
-                ['Bill No', 'Type', 'Date', 'Party', 'Party GST', 'GST Amt', 'Total'],
-                rows.map((r) => [r.bill_no, r.type_label, formatDateDDMMYYYY(r.date), r.party_name, r.party_gst, formatINR(r.gst_paise), formatINR(r.total_paise)]),
+                ['Bill No', 'Firm', 'Type', 'Date', 'Party', 'Party GST', 'GST Amt', 'Total'],
+                rows.map((r) => [r.bill_no, r.shop_name_used, r.type_label, formatDateDDMMYYYY(r.date), r.party_name, r.party_gst, formatINR(r.gst_paise), formatINR(r.total_paise)]),
                 'krishna_all_gst_bills.pdf'
               )
             }
@@ -150,22 +168,28 @@ export const GstBillsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <Input className="pl-9" placeholder="Search GST number, bill no, or party..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-9" placeholder="Search GST number, bill no, firm, or party..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div className="flex gap-1.5 overflow-x-auto">
-          {([
-            ['all', 'All'],
-            ['sale', 'Sales'],
-            ['purchase', 'Purchases'],
-            ['sale_return', 'Sale Ret.'],
-            ['purchase_return', 'Purch. Ret.'],
-            ['booking', 'Bookings']
-          ] as const).map(([id, label]) => (
-            <Button key={id} size="sm" variant={typeFilter === id ? 'default' : 'outline'} onClick={() => setTypeFilter(id)}>
-              {label}
-            </Button>
-          ))}
+          <Button size="sm" variant={firmFilter === 'all' ? 'default' : 'outline'} onClick={() => setFirmFilter('all')}>All Firms</Button>
+          <Button size="sm" variant={firmFilter === 'primary' ? 'default' : 'outline'} onClick={() => setFirmFilter('primary')}>{primaryName}</Button>
+          <Button size="sm" variant={firmFilter === 'secondary' ? 'amber' : 'outline'} onClick={() => setFirmFilter('secondary')}>{secondaryName}</Button>
         </div>
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto">
+        {([
+          ['all', 'All'],
+          ['sale', 'Sales'],
+          ['purchase', 'Purchases'],
+          ['sale_return', 'Sale Ret.'],
+          ['purchase_return', 'Purch. Ret.'],
+          ['booking', 'Bookings']
+        ] as const).map(([id, label]) => (
+          <Button key={id} size="sm" variant={typeFilter === id ? 'default' : 'outline'} onClick={() => setTypeFilter(id)}>
+            {label}
+          </Button>
+        ))}
       </div>
 
       <Card>
@@ -175,6 +199,7 @@ export const GstBillsPage: React.FC = () => {
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600">
                 <th className="p-3">Bill No</th>
+                <th className="p-3">Firm</th>
                 <th className="p-3">Type</th>
                 <th className="p-3">Date</th>
                 <th className="p-3">Party &amp; GST No</th>
@@ -187,11 +212,14 @@ export const GstBillsPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.length === 0 ? (
-                <tr><td colSpan={9} className="p-8 text-center text-slate-500">No bills with a GST number yet. Add a GST number when creating any bill to see it here automatically.</td></tr>
+                <tr><td colSpan={10} className="p-8 text-center text-slate-500">No bills with a GST number yet. Add a GST number when creating any bill to see it here automatically.</td></tr>
               ) : (
                 rows.map((r) => (
                   <tr key={`${r.type}-${r.id}`} className="hover:bg-slate-50/70">
                     <td className="p-3 font-extrabold text-blue-950 whitespace-nowrap">{r.bill_no}</td>
+                    <td className="p-3 whitespace-nowrap">
+                      <Badge variant={r.shop_name_used === secondaryName ? 'warning' : 'default'}>{r.shop_name_used}</Badge>
+                    </td>
                     <td className="p-3 whitespace-nowrap"><Badge variant="neutral">{r.type_label}</Badge></td>
                     <td className="p-3 whitespace-nowrap">{formatDateDDMMYYYY(r.date)}</td>
                     <td className="p-3">

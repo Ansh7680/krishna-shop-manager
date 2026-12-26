@@ -154,6 +154,7 @@ interface AppContextValue {
     party_mobile?: string;
     party_address?: string;
     party_gst?: string;
+    shop_name_used?: string;
     shop_gst_used?: string;
     qr_code_id?: string;
     qr_label?: string;
@@ -180,6 +181,7 @@ interface AppContextValue {
     party_mobile?: string;
     party_address?: string;
     party_gst?: string;
+    shop_name_used?: string;
     shop_gst_used?: string;
     qr_code_id?: string;
     qr_label?: string;
@@ -204,6 +206,8 @@ interface AppContextValue {
     party_name?: string;
     party_mobile?: string;
     party_gst?: string;
+    shop_name_used?: string;
+    shop_gst_used?: string;
     date: string;
     items: BillLineItem[];
     extra_discount_paise?: number;
@@ -217,6 +221,12 @@ interface AppContextValue {
     party_name: string;
     party_mobile: string;
     party_gst?: string;
+    shop_name_used?: string;
+    shop_gst_used?: string;
+    qr_code_id?: string;
+    qr_label?: string;
+    qr_upi_id?: string;
+    qr_image_url?: string;
     address: string;
     items: BillLineItem[];
     extra_discount_paise?: number;
@@ -1098,6 +1108,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_mobile?: string;
       party_address?: string;
       party_gst?: string;
+      shop_name_used?: string;
       shop_gst_used?: string;
       qr_code_id?: string;
       qr_label?: string;
@@ -1147,6 +1158,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_mobile: params.party_mobile,
         party_address: params.party_address,
         party_gst: params.party_gst,
+        shop_name_used: params.shop_name_used,
         shop_gst_used: params.shop_gst_used,
         qr_code_id: params.qr_code_id,
         qr_label: params.qr_label,
@@ -1341,6 +1353,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_mobile?: string;
       party_address?: string;
       party_gst?: string;
+      shop_name_used?: string;
       shop_gst_used?: string;
       qr_code_id?: string;
       qr_label?: string;
@@ -1385,6 +1398,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_mobile: params.party_mobile,
         party_address: params.party_address,
         party_gst: params.party_gst,
+        shop_name_used: params.shop_name_used,
         shop_gst_used: params.shop_gst_used,
         qr_code_id: params.qr_code_id,
         qr_label: params.qr_label,
@@ -1576,6 +1590,8 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_name?: string;
       party_mobile?: string;
       party_gst?: string;
+      shop_name_used?: string;
+      shop_gst_used?: string;
       date: string;
       items: BillLineItem[];
       extra_discount_paise?: number;
@@ -1613,6 +1629,8 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_name: resolvedPartyName,
         party_mobile: params.party_mobile || orig?.party_mobile,
         party_gst: params.party_gst || orig?.party_gst,
+        shop_name_used: params.shop_name_used || orig?.shop_name_used,
+        shop_gst_used: params.shop_gst_used || orig?.shop_gst_used,
         date: params.date,
         items: params.items,
         ...totals,
@@ -1717,6 +1735,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       party_name: string;
       party_mobile: string;
       party_gst?: string;
+      shop_name_used?: string;
+      shop_gst_used?: string;
+      qr_code_id?: string;
+      qr_label?: string;
+      qr_upi_id?: string;
+      qr_image_url?: string;
       address: string;
       items: BillLineItem[];
       extra_discount_paise?: number;
@@ -1750,6 +1774,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_name: params.party_name,
         party_mobile: params.party_mobile,
         party_gst: params.party_gst,
+        shop_name_used: params.shop_name_used,
+        shop_gst_used: params.shop_gst_used,
+        qr_code_id: params.qr_code_id,
+        qr_label: params.qr_label,
+        qr_upi_id: params.qr_upi_id,
+        qr_image_url: params.qr_image_url,
         address: params.address,
         items: params.items,
         ...totals,
@@ -1860,6 +1890,13 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         party_name: booking.party_name,
         party_mobile: booking.party_mobile,
         party_address: booking.address,
+        party_gst: booking.party_gst,
+        shop_name_used: booking.shop_name_used,
+        shop_gst_used: booking.shop_gst_used,
+        qr_code_id: booking.qr_code_id,
+        qr_label: booking.qr_label,
+        qr_upi_id: booking.qr_upi_id,
+        qr_image_url: booking.qr_image_url,
         items: booking.items,
         extra_discount_paise: 0,
         payment_mode: booking.balance_paise > 0 ? 'credit' : 'online',
